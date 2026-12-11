@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 # Pennywise
 
 Personal expense tracker built with the MERN stack
@@ -29,35 +28,6 @@ Screenshots - To be added after deploy.
 
 ---
 
-## 📋 Table of Contents
-
-- [Features](#-features)
-- [Technology Stack](#-technology-stack)
-- [Architecture](#-architecture)
-- [Project Structure](#-project-structure)
-- [Database Design](#-database-design)
-- [API Design](#-api-design)
-- [Security](#-security)
-- [Bank Import Details](#-bank-import-details)
-- [Getting Started](#-getting-started)
-- [API Testing](#-api-testing)
-- [Testing Checklist](#-testing-checklist)
-- [Future Improvements](#-future-improvements)
-- [Project Status](#-project-status)
-- [Author](#-author)
-- [License](#-license)
-- [Acknowledgements](#-acknowledgements)
-
----
-
-## ✨ Features
-
-### 🔐 Authentication
-=======
-💰 Pennywise
-A full-stack personal expense tracker built with the MERN stack.
-
-Pennywise is a personal finance management application designed to make everyday income and expense tracking simple, organized, searchable, and easy to manage — complete with bank statement import, transaction categorization, and a local-LLM-powered AI assistant.
 📋 Table of Contents
 - Features
 - Technology Stack
@@ -78,7 +48,6 @@ Pennywise is a personal finance management application designed to make everyday
 - Acknowledgements
 ✨ Features
 🔐 Authentication
->>>>>>> f8c8866e78cbd011831ddf4c1c4784606dfe847c
 - User registration and login
 - JWT-based authentication
 - Protected routes with public/private route handling
