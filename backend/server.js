@@ -39,7 +39,7 @@ app.use(
 );
 app.use(express.json());
 
-app.get("/health", (req, res) => {
+app.get(["/health", "/api/health"], (req, res) => {
   const up = mongoose.connection.readyState === 1;
   if (!up) {
     return res.status(503).json({ status: "error" });

@@ -3,6 +3,9 @@ import Budget from "../models/Budget.js";
 import Category from "../models/Category.js";
 import Transaction from "../models/Transaction.js";
 import protect from "../middleware/authMiddleware.js";
+import {
+  bumpDataVersion,
+} from "../services/ai/dataVersion.js";
 
 const router = express.Router();
 
@@ -63,6 +66,7 @@ router.post("/", protect, async (req, res) => {
             month,
             year,
         });
+        bumpDataVersion(req.userId);
         return res.status(201).json({
             success: true,
             message: "Budget created successfully",
@@ -80,10 +84,17 @@ router.post("/", protect, async (req, res) => {
 
 router.get("/", protect, async (req, res) => {
     try {
-        const budgets = await Budget.find({
+        const query = {
             user: req.userId,
             isDeleted: false,
-        })
+        };
+        const rawMonth = String(req.query.month || "");
+        if (/^\d{4}-(0[1-9]|1[0-2])$/.test(rawMonth)) {
+            const [y, m] = rawMonth.split("-").map(Number);
+            query.year = y;
+            query.month = m;
+        }
+        const budgets = await Budget.find(query)
             .populate("category", "name type")
             .sort({ year: -1, month: -1 });
 
@@ -306,6 +317,7 @@ router.put("/:id", protect, async (req, res) => {
         budget.year = year;
 
         await budget.save();
+        bumpDataVersion(req.userId);
 
         return res.status(200).json({
             success: true,
@@ -340,6 +352,7 @@ router.delete("/:id", protect, async (req, res) => {
         budget.deletedAt = new Date();
 
         await budget.save();
+        bumpDataVersion(req.userId);
 
         return res.status(200).json({
             success: true,

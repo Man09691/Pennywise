@@ -19,6 +19,7 @@ import {
   monthlyTpl,
   summaryTpl,
   categoryTotalTpl,
+  budgetCategoryTpl,
   definitionTpl,
   fallbackTpl,
 } from "./templates.js";
@@ -141,7 +142,7 @@ async function runFastPlan(plan, curMonth, state) {
         state
       );
       const top5 = sortTop5Cats(parseMcp(res));
-      return topCategoriesTpl(top5);
+      return topCategoriesTpl(top5, curMonth);
     }
     if (plan.plan === "getTransactions") {
       const res = await execMcp(
@@ -176,6 +177,15 @@ async function runFastPlan(plan, curMonth, state) {
       );
       const data = parseMcp(res);
       return summaryTpl(data?.summary, curMonth);
+    }
+    if (plan.plan === "getCategoryBudget") {
+      const res = await execMcp(
+        "get_budget_status",
+        { month: curMonth, category: plan.category },
+        state
+      );
+      const data = parseMcp(res);
+      return budgetCategoryTpl(data, plan.category);
     }
     if (plan.plan === "getDefinition") {
       return definitionTpl(plan.term);

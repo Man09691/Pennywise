@@ -3,23 +3,48 @@ import Transaction from "../models/Transaction.js";
 import Category from "../models/Category.js";
 import Budget from "../models/Budget.js";
 
-function parseMonth(month) {
-  const m = String(month || "");
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(m)) {
-    const now = new Date();
-    return {
-      year: now.getUTCFullYear(),
-      month: now.getUTCMonth() + 1,
-    };
+function parseMonth(raw) {
+  const m = String(raw || "").trim();
+  if (/^\d{4}-(0[1-9]|1[0-2])$/.test(m)) {
+    const [y, num] = m.split("-").map(Number);
+    return { year: y, month: num, monthStr: m };
   }
-  const [y, num] = m.split("-").map(Number);
-  return { year: y, month: num };
+  const now = new Date();
+  const y = now.getUTCFullYear();
+  const num = now.getUTCMonth() + 1;
+  const pad = String(num).padStart(2, "0");
+  return { year: y, month: num, monthStr: `${y}-${pad}` };
 }
 
 function monthRange(year, month) {
   const start = new Date(Date.UTC(year, month - 1, 1));
   const end = new Date(Date.UTC(year, month, 1));
   return { start, end };
+}
+
+function cleanCatName(raw) {
+  return String(raw || "")
+    .trim()
+    .replace(/^(?:the|a|an)\s+/i, "")
+    .trim();
+}
+
+async function resolveCategory(raw, userId) {
+  const name = cleanCatName(raw);
+  if (!name) return null;
+  if (mongoose.Types.ObjectId.isValid(name)) {
+    return Category.findOne({
+      _id: name,
+      isDeleted: false,
+      $or: [{ isDefault: true }, { user: userId }],
+    }).lean();
+  }
+  const safe = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return Category.findOne({
+    isDeleted: false,
+    name: new RegExp(`^${safe}$`, "i"),
+    $or: [{ isDefault: true }, { user: userId }],
+  }).lean();
 }
 
 export async function get_categories(_args, userId) {
@@ -45,11 +70,15 @@ export async function get_categories(_args, userId) {
     { $replaceRoot: { newRoot: "$doc" } },
     { $sort: { name: 1 } },
   ]);
-  return { success: true, categories };
+  return {
+    found: categories.length > 0,
+    categories,
+  };
 }
 
 export async function get_transactions(args = {}, userId) {
-  const { from, to, category, type, limit } = args;
+  const { from, to, category, type, limit, skip, page } =
+    args;
   const query = { user: userId, isDeleted: false };
 
   if (from || to) {
@@ -61,46 +90,53 @@ export async function get_transactions(args = {}, userId) {
     query.type = type;
   }
   if (category) {
-    if (mongoose.Types.ObjectId.isValid(category)) {
-      query.category = category;
-    } else {
-      const safe = String(category)
-        .trim()
-        .replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      const cat = await Category.findOne({
-        isDeleted: false,
-        name: new RegExp(`^${safe}$`, "i"),
-        $or: [{ isDefault: true }, { user: userId }],
-      }).lean();
-      if (!cat) {
-        return {
-          success: true,
-          transactions: [],
-          total: 0,
-        };
-      }
-      query.category = cat._id;
+    const cat = await resolveCategory(category, userId);
+    if (!cat) {
+      return {
+        found: false,
+        transactions: [],
+        total: 0,
+        message: "No matching category found.",
+      };
     }
+    query.category = cat._id;
   }
 
-  const raw = parseInt(limit, 10);
-  const lim = Number.isFinite(raw) && raw > 0
-    ? Math.min(100, raw)
-    : 100;
+  const rawLim = parseInt(limit, 10);
+  const lim = Number.isFinite(rawLim) && rawLim > 0
+    ? Math.min(50, rawLim)
+    : 10;
+  const rawPg = parseInt(page, 10);
+  const rawSk = parseInt(skip, 10);
+  const sk = Number.isFinite(rawSk) && rawSk >= 0
+    ? rawSk
+    : Number.isFinite(rawPg) && rawPg > 0
+      ? (rawPg - 1) * lim
+      : 0;
 
   const [transactions, total] = await Promise.all([
     Transaction.find(query)
       .populate("category", "name type")
       .sort({ date: -1, createdAt: -1 })
+      .skip(sk)
       .limit(lim)
       .lean(),
     Transaction.countDocuments(query),
   ]);
-  return { success: true, transactions, total };
+
+  if (!transactions.length) {
+    return {
+      found: false,
+      transactions: [],
+      total,
+      message: "No transactions found.",
+    };
+  }
+  return { found: true, transactions, total };
 }
 
 export async function get_monthly_summary(args, userId) {
-  const { year, month } = parseMonth(args?.month);
+  const { year, month, monthStr } = parseMonth(args?.month);
   const { start, end } = monthRange(year, month);
   const rows = await Transaction.find({
     user: userId,
@@ -115,9 +151,8 @@ export async function get_monthly_summary(args, userId) {
     if (tx.type === "expense") totalExpense += tx.amount;
   }
   return {
-    success: true,
-    month,
-    year,
+    found: rows.length > 0,
+    month: monthStr,
     summary: {
       totalIncome,
       totalExpense,
@@ -130,7 +165,7 @@ export async function get_spending_by_category(
   args,
   userId
 ) {
-  const { year, month } = parseMonth(args?.month);
+  const { year, month, monthStr } = parseMonth(args?.month);
   const { start, end } = monthRange(year, month);
   const rows = await Transaction.find({
     user: userId,
@@ -149,12 +184,78 @@ export async function get_spending_by_category(
   const categories = Object.entries(totals).map(
     ([category, amount]) => ({ category, amount })
   );
-  return { success: true, month, year, categories };
+  return {
+    found: categories.length > 0,
+    month: monthStr,
+    categories,
+  };
 }
 
-export async function get_budget_status(args, userId) {
-  const { year, month } = parseMonth(args?.month);
+async function calcSpent(uid, catId, start, end) {
+  const agg = await Transaction.aggregate([
+    {
+      $match: {
+        user: new mongoose.Types.ObjectId(uid),
+        category: catId,
+        type: "expense",
+        isDeleted: false,
+        date: { $gte: start, $lt: end },
+      },
+    },
+    { $group: { _id: null, total: { $sum: "$amount" } } },
+  ]);
+  return agg[0]?.total || 0;
+}
+
+export async function get_budget_status(args = {}, userId) {
+  const { year, month, monthStr } = parseMonth(args?.month);
   const { start, end } = monthRange(year, month);
+
+  if (args?.category) {
+    const cat = await resolveCategory(
+      args.category,
+      userId
+    );
+    const label = cleanCatName(args.category);
+    if (!cat) {
+      return {
+        found: false,
+        category: label,
+        month: monthStr,
+        message: `There is no budget set for ${label}.`,
+      };
+    }
+    const b = await Budget.findOne({
+      user: userId,
+      category: cat._id,
+      month,
+      year,
+      isDeleted: false,
+    }).lean();
+    if (!b) {
+      return {
+        found: false,
+        category: cat.name,
+        month: monthStr,
+        message: `There is no budget set for ${cat.name}.`,
+      };
+    }
+    const spent = await calcSpent(
+      userId,
+      cat._id,
+      start,
+      end
+    );
+    return {
+      found: true,
+      category: cat.name,
+      budget: b.amount,
+      spent,
+      remaining: b.amount - spent,
+      month: monthStr,
+    };
+  }
+
   const budgets = await Budget.find({
     user: userId,
     month,
@@ -166,19 +267,12 @@ export async function get_budget_status(args, userId) {
 
   const summary = [];
   for (const b of budgets) {
-    const agg = await Transaction.aggregate([
-      {
-        $match: {
-          user: b.user,
-          category: b.category._id,
-          type: "expense",
-          isDeleted: false,
-          date: { $gte: start, $lt: end },
-        },
-      },
-      { $group: { _id: null, total: { $sum: "$amount" } } },
-    ]);
-    const spent = agg[0]?.total || 0;
+    const spent = await calcSpent(
+      userId,
+      b.category._id,
+      start,
+      end
+    );
     const pct = b.amount > 0 ? (spent / b.amount) * 100 : 0;
     summary.push({
       budgetId: b._id,
@@ -190,8 +284,15 @@ export async function get_budget_status(args, userId) {
       exceeded: spent > b.amount,
     });
   }
-  return { success: true, month, year, summary };
+  return {
+    found: summary.length > 0,
+    month: monthStr,
+    summary,
+  };
 }
+
+export const get_category_budget = get_budget_status;
+export const get_balance = get_monthly_summary;
 
 export const TOOL_SCHEMAS = [
   {
@@ -209,8 +310,10 @@ export const TOOL_SCHEMAS = [
         limit: {
           type: "integer",
           minimum: 1,
-          maximum: 100,
+          maximum: 50,
         },
+        skip: { type: "integer", minimum: 0 },
+        page: { type: "integer", minimum: 1 },
       },
     },
   },
@@ -238,6 +341,28 @@ export const TOOL_SCHEMAS = [
     name: "get_budget_status",
     inputSchema: {
       type: "object",
+      properties: {
+        month: { type: "string" },
+        category: { type: "string" },
+      },
+      required: ["month"],
+    },
+  },
+  {
+    name: "get_category_budget",
+    inputSchema: {
+      type: "object",
+      properties: {
+        month: { type: "string" },
+        category: { type: "string" },
+      },
+      required: ["month"],
+    },
+  },
+  {
+    name: "get_balance",
+    inputSchema: {
+      type: "object",
       properties: { month: { type: "string" } },
       required: ["month"],
     },
@@ -250,6 +375,8 @@ const FNS = {
   get_spending_by_category,
   get_categories,
   get_budget_status,
+  get_category_budget,
+  get_balance,
 };
 
 export async function callDirectTool(name, args, userId) {

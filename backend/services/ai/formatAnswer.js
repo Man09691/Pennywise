@@ -3,11 +3,13 @@ const JSON_FALLBACK =
 
 const MAX_LEN = 800;
 const MORE_TAIL = "\n\nAsk for more details if needed.";
+const FILLER_RE =
+  /^(?:here is|here's|sorry|i hope this helps)[^\n]*\n+/i;
 
 function safeCut(txt, limit) {
   if (txt.length <= limit) return txt;
   let end = limit;
-  while (end > 0 && /[\d.,₹]/.test(txt[end])) {
+  while (end > 0 && /[\d.,]/.test(txt[end])) {
     end--;
   }
   const space = txt.lastIndexOf(" ", end);
@@ -15,14 +17,24 @@ function safeCut(txt, limit) {
   return txt.slice(0, end).trimEnd();
 }
 
+function normMoney(txt) {
+  return txt.replace(/₹\s*([\d,]+)/g, (_, num) => {
+    const n = Number(num.replace(/,/g, ""));
+    if (!Number.isFinite(n)) return `Rs ${num}`;
+    return `Rs ${n.toLocaleString("en-IN")}`;
+  });
+}
+
 /**
- * Format final assistant answer without breaking numbers.
+ * Clean LLM/template output to uniform English format.
  */
 export function formatAnswer(ans) {
-  const txt = String(ans || "").trim();
+  let txt = String(ans || "").trim();
   if (txt.startsWith("{") || txt.startsWith("[")) {
     return JSON_FALLBACK;
   }
+  txt = txt.replace(FILLER_RE, "").trim();
+  txt = normMoney(txt);
   if (txt.length > MAX_LEN) {
     return safeCut(txt, MAX_LEN) + MORE_TAIL;
   }

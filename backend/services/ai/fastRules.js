@@ -41,11 +41,40 @@ const RE_GENERAL_BAL = new RegExp(
     "kya\\s+hota\\s+hai|kya\\s+hai\\s+balance\\s+sheet",
   "i"
 );
+const CAT_GRP =
+  "([a-z0-9_-]+(?:\\s+[a-z0-9_-]+){0,2})";
+const RE_BUDGET_FOR = new RegExp(
+  "\\bbudget\\s+(?:for|of)\\s+" +
+    `(?:(?:the|a|an)\\s+)?${CAT_GRP}\\b`,
+  "i"
+);
+const RE_BUDGET_KA = new RegExp(
+  `\\b(?:(?:the|a|an)\\s+)?${CAT_GRP}\\s+` +
+    "(?:ka|pe)\\s+budget(?:\\s+kitna)?\\b",
+  "i"
+);
 const RE_CAT_PE = /\b([a-z0-9_-]+)\s+pe\s+kitna\b/i;
 const RE_GREET = /^(?:hi|hello|hey|namaste)\b[!.\s]*$/i;
 
 function clampLimit(n) {
-  return Math.min(100, Math.max(1, n));
+  return Math.min(50, Math.max(1, n));
+}
+
+function stripArt(s) {
+  return String(s || "")
+    .trim()
+    .replace(/^(?:the|a|an)\s+/i, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+export function RE_BUDGET_CAT(txt) {
+  const m1 = txt.match(RE_BUDGET_FOR);
+  if (m1) return stripArt(m1[1]);
+  const m2 = txt.match(RE_BUDGET_KA);
+  if (m2) return stripArt(m2[1]);
+  return null;
 }
 
 function matchTxLimit(txt) {
@@ -79,6 +108,10 @@ export function fastRules(msg) {
   if (limit !== null) {
     return { plan: "getTransactions", limit };
   }
+  const bCat = RE_BUDGET_CAT(txt);
+  if (bCat) {
+    return { plan: "getCategoryBudget", category: bCat };
+  }
   if (RE_MONTHLY.test(txt)) return { plan: "getMonthly" };
   if (RE_GENERAL_BAL.test(txt)) {
     return { plan: "getDefinition", term: txt };
@@ -88,7 +121,7 @@ export function fastRules(msg) {
   if (cm) {
     return {
       plan: "getCategoryTotal",
-      category: cm[1].toLowerCase(),
+      category: stripArt(cm[1]),
     };
   }
   return null;

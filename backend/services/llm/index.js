@@ -4,6 +4,8 @@ import { compatChat } from "./openaiCompat.js";
 const GROQ_BASE = "https://api.groq.com/openai/v1";
 const GEMINI_BASE =
   "https://generativelanguage.googleapis.com/v1beta/openai";
+const DEF_GROQ_MODEL = "qwen/qwen3.8-27b";
+const DEF_GEMINI_MODEL = "gemini-3.5-flash-lite";
 const DAILY_LIMIT = 300;
 const PER_PROVIDER_MS = 5000;
 const TOTAL_MAX_MS = 8000;
@@ -52,7 +54,7 @@ async function callOne(name, opts, timeoutMs) {
       provider: "groq",
       baseUrl: GROQ_BASE,
       apiKey: process.env.GROQ_API_KEY,
-      model: process.env.GROQ_MODEL,
+      model: process.env.GROQ_MODEL || DEF_GROQ_MODEL,
       ...opts,
       timeoutMs,
     });
@@ -62,7 +64,7 @@ async function callOne(name, opts, timeoutMs) {
       provider: "gemini",
       baseUrl: GEMINI_BASE,
       apiKey: process.env.GEMINI_API_KEY,
-      model: process.env.GEMINI_MODEL,
+      model: process.env.GEMINI_MODEL || DEF_GEMINI_MODEL,
       ...opts,
       timeoutMs,
     });
@@ -84,8 +86,12 @@ export async function chat(opts) {
     const rem = deadline - Date.now();
     if (rem <= 100) break;
     const ms = Math.min(PER_PROVIDER_MS, rem);
+    console.log("trying provider:", name);
     const res = await callOne(name, opts, ms);
-    if (res.ok) return res.message;
+    if (res.ok) {
+      console.log("provider:", name);
+      return res.message;
+    }
     if (!res.retryable) break;
   }
 

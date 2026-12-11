@@ -1,6 +1,44 @@
 function fmtRs(n) {
   const num = Number(n) || 0;
-  return `₹${num.toLocaleString("en-IN")}`;
+  return `Rs ${num.toLocaleString("en-IN")}`;
+}
+
+function fmtMonth(ym) {
+  const m = String(ym || "");
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(m)) return m;
+  const [y, mo] = m.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, mo - 1, 1));
+  return dt.toLocaleString("en-US", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+function fmtDate(iso) {
+  const s = String(iso || "").slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const [y, m, d] = s.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  const mon = dt.toLocaleString("en-US", {
+    month: "short",
+    timeZone: "UTC",
+  });
+  return `${String(d).padStart(2, "0")} ${mon} ${y}`;
+}
+
+function capWord(s) {
+  const str = String(s || "").trim();
+  if (!str) return "";
+  const skip = new Set(["and", "or", "of"]);
+  return str
+    .split(/\s+/)
+    .map((w, i) =>
+      i > 0 && skip.has(w.toLowerCase())
+        ? w.toLowerCase()
+        : w.charAt(0).toUpperCase() + w.slice(1)
+    )
+    .join(" ");
 }
 
 export function greetTpl() {
@@ -11,20 +49,39 @@ export function greetTpl() {
   );
 }
 
-export function topCategoriesTpl(items) {
-  if (!items.length) {
-    return "No expense transactions found yet.";
+export function budgetCategoryTpl(data, fallbackCat) {
+  const cat = capWord(data?.category || fallbackCat);
+  if (!data?.found) {
+    return `There is no budget set for ${cat}.`;
   }
-  const lines = items.map(
-    (c, i) => `${i + 1}. ${c.name}: ${fmtRs(c.total)}`
-  );
+  const mLabel = fmtMonth(data.month);
+  const pct = data.budget > 0
+    ? Math.round((data.spent / data.budget) * 100)
+    : 0;
   return [
-    `Top ${items.length} spending categories:`,
-    ...lines,
+    `Budget for ${cat} (${mLabel}):`,
+    `- Budget: ${fmtRs(data.budget)}`,
+    `- Spent: ${fmtRs(data.spent)}`,
+    `- Remaining: ${fmtRs(data.remaining)}`,
+    `- Progress: ${pct}%`,
   ].join("\n");
 }
 
-export function transactionsTpl(
+export function topCategoriesTpl(items, month) {
+  if (!items.length) {
+    return "No expense transactions found.";
+  }
+  const mLabel = fmtMonth(month);
+  const head = mLabel
+    ? `Top Categories (${mLabel}):`
+    : "Top Categories:";
+  const lines = items.map(
+    (c, i) => `${i + 1}. ${c.name} - ${fmtRs(c.total)}`
+  );
+  return [head, ...lines].join("\n");
+}
+
+export function lastTransactionsTpl(
   rows,
   requested,
   totalAvailable
@@ -32,50 +89,52 @@ export function transactionsTpl(
   if (!rows.length) {
     return "No transactions found.";
   }
-  const hasTotal =
+  const hasTot =
     totalAvailable !== undefined && totalAvailable !== null;
+  const n = rows.length;
+  const lbl = n === 1 ? "Transaction" : "Transactions";
   const head =
-    rows.length < requested && hasTotal
-      ? `Showing ${rows.length} transactions ` +
-        `(total available: ${totalAvailable}):`
-      : `Showing ${rows.length} transactions:`;
-  const lines = rows.map((t) => {
-    const lbl = t.note || t.title || "Item";
-    return (
-      `- ${t.date} | ${t.category} | ` +
-      `${lbl} | ${fmtRs(t.amount)}`
-    );
-  });
+    n < requested && hasTot
+      ? `Last ${n} ${lbl} (total available: ` +
+        `${totalAvailable}):`
+      : `Last ${n} ${lbl}:`;
+  const lines = rows.map(
+    (t, i) =>
+      `${i + 1}. ${fmtDate(t.date)} - ` +
+      `${t.category} - ${fmtRs(t.amount)}`
+  );
   return [head, ...lines].join("\n");
 }
 
+export const transactionsTpl = lastTransactionsTpl;
+
 export function monthlyTpl(sum, month) {
-  const inc = fmtRs(sum?.totalIncome);
-  const exp = fmtRs(sum?.totalExpense);
-  const bal = fmtRs(sum?.balance);
+  const mLabel = fmtMonth(month);
   return [
-    `Monthly summary (${month}):`,
-    `- Income: ${inc}`,
-    `- Expense: ${exp}`,
-    `- Balance: ${bal}`,
+    `Monthly Summary (${mLabel}):`,
+    `- Income: ${fmtRs(sum?.totalIncome)}`,
+    `- Expense: ${fmtRs(sum?.totalExpense)}`,
+    `- Balance: ${fmtRs(sum?.balance)}`,
   ].join("\n");
 }
 
 export function summaryTpl(sum, month) {
-  const inc = fmtRs(sum?.totalIncome);
-  const exp = fmtRs(sum?.totalExpense);
-  const bal = fmtRs(sum?.balance);
+  const mLabel = fmtMonth(month);
   return [
-    `Balance summary (${month}):`,
-    `- Balance: ${bal}`,
-    `- Income: ${inc}`,
-    `- Expense: ${exp}`,
+    `Account Balance (${mLabel}):`,
+    `- Balance: ${fmtRs(sum?.balance)}`,
+    `- Income: ${fmtRs(sum?.totalIncome)}`,
+    `- Expense: ${fmtRs(sum?.totalExpense)}`,
   ].join("\n");
 }
 
 export function categoryTotalTpl(cat, total, month) {
-  const name = cat.charAt(0).toUpperCase() + cat.slice(1);
-  return `Spending on ${name} (${month}): ${fmtRs(total)}`;
+  const name = capWord(cat);
+  const mLabel = fmtMonth(month);
+  return [
+    `Spending for ${name} (${mLabel}):`,
+    `- Spent: ${fmtRs(total)}`,
+  ].join("\n");
 }
 
 export function definitionTpl(term) {
@@ -100,7 +159,7 @@ export function fallbackTpl(facts, month) {
     return monthlyTpl(facts.summary, month);
   }
   if (facts?.topCategories) {
-    return topCategoriesTpl(facts.topCategories);
+    return topCategoriesTpl(facts.topCategories, month);
   }
   return (
     "Pennywise AI is unavailable right now. Ask for " +

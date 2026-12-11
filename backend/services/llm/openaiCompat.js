@@ -1,5 +1,3 @@
-const RETRY_CODES = new Set([429, 500, 502, 503, 504]);
-
 /**
  * Call an OpenAI-compatible chat endpoint (Groq/Gemini).
  */
@@ -12,7 +10,8 @@ export async function compatChat({
   format = undefined,
   timeoutMs = 5000,
 }) {
-  if (!apiKey || !model) {
+  const key = String(apiKey || "").trim();
+  if (!key || !model) {
     return { ok: false, retryable: true, reason: "no_cfg" };
   }
 
@@ -20,7 +19,7 @@ export async function compatChat({
     model,
     messages,
     temperature: 0.2,
-    max_tokens: 150,
+    max_tokens: 300,
   };
   if (format) {
     body.response_format = { type: "json_object" };
@@ -32,18 +31,23 @@ export async function compatChat({
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
+        Authorization: `Bearer ${key}`,
       },
       signal: AbortSignal.timeout(timeoutMs),
       body: JSON.stringify(body),
     });
 
     if (!res.ok) {
-      const retryable = RETRY_CODES.has(res.status);
+      const errTxt = (await res.text()).slice(0, 140);
       console.error(
-        `[llm:${provider}] HTTP ${res.status}`
+        `[llm:${provider}] HTTP ${res.status}:`,
+        errTxt
       );
-      return { ok: false, retryable, status: res.status };
+      return {
+        ok: false,
+        retryable: true,
+        status: res.status,
+      };
     }
 
     const data = await res.json();
