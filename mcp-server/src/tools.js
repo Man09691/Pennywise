@@ -38,7 +38,8 @@ export function registerTools(server) {
         "get_transactions",
         {
             description:
-                "Read the logged-in Pennywise user's transactions. Optional filters can limit the date range, category, transaction type, and number of results.",
+                "List user transactions. " +
+                "Omit unused optional filters.",
             inputSchema: z.object({
                 from: z.string().optional().describe("Start date, YYYY-MM-DD"),
                 to: z.string().optional().describe("End date, YYYY-MM-DD"),
@@ -65,7 +66,9 @@ export function registerTools(server) {
         "get_monthly_summary",
         {
             description:
-                "Get the logged-in user's income, expense, and balance summary for a month.",
+                "Get monthly total income, expense, " +
+                "and balance for YYYY-MM. " +
+                "Use for total kharcha or summary.",
             inputSchema: z.object({
                 month: z.string().describe("Month in YYYY-MM format, for example 2026-09"),
             }),
@@ -83,7 +86,9 @@ export function registerTools(server) {
         "get_spending_by_category",
         {
             description:
-                "Get the logged-in user's expense totals grouped by category for a month.",
+                "Get monthly expense breakdown by " +
+                "category for YYYY-MM. " +
+                "Use for category or food spending.",
             inputSchema: z.object({
                 month: z.string().describe("Month in YYYY-MM format, for example 2026-09"),
             }),
@@ -100,8 +105,7 @@ export function registerTools(server) {
     server.registerTool(
         "get_categories",
         {
-            description:
-                "Get the logged-in user's available Pennywise categories, including default categories.",
+            description: "Get user categories.",
             inputSchema: z.object({}),
         },
         async (_args, ctx) => {
@@ -117,7 +121,7 @@ export function registerTools(server) {
         "get_budget_status",
         {
             description:
-                "Get the logged-in user's budget status for a month, including budget amount, spent, remaining, percentage, and exceeded status.",
+                "Get monthly budget status for YYYY-MM.",
             inputSchema: z.object({
                 month: z.string().describe("Month in YYYY-MM format, for example 2026-09"),
             }),

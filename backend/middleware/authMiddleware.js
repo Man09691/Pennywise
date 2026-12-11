@@ -26,6 +26,7 @@ const protect = async (req, res, next) => {
 
         // Save logged-in user's ID
         req.userId = decoded.userId;
+        req.user = { id: decoded.userId };
 
         // Continue to the next middleware or route
         next();

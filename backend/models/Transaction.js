@@ -8,8 +8,13 @@ const transactionSchema = new mongoose.Schema(
             ref: "User",
             required: true,
         },
+        sourceActionId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "PendingAction",
+            default: null,
+        },
         category: {
-             type: mongoose.Schema.Types.ObjectId,
+            type: mongoose.Schema.Types.ObjectId,
             ref: "Category",
             required: true,
         },
@@ -28,7 +33,7 @@ const transactionSchema = new mongoose.Schema(
             enum: ["income", "expense"],
             required: true,
         },
-         paymentMethod: {
+        paymentMethod: {
             type: String,
             enum: [
                 "Cash",
@@ -42,7 +47,7 @@ const transactionSchema = new mongoose.Schema(
             ],
             required: true,
         },
-         date: {
+        date: {
             type: Date,
             default: Date.now,
         },
@@ -68,6 +73,25 @@ const transactionSchema = new mongoose.Schema(
     }
 )
 
-const Transaction = mongoose.model("Transaction", transactionSchema);
+// Prevent duplicate transactions from same AI action
+transactionSchema.index(
+  { sourceActionId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      sourceActionId: { $type: "objectId" },
+    },
+  }
+);
+
+transactionSchema.index({ user: 1, date: -1 });
+transactionSchema.index({ user: 1, category: 1 });
+
+const Transaction = mongoose.model(
+  "Transaction",
+  transactionSchema
+);
+
+
 
 export default Transaction;

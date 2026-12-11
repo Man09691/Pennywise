@@ -73,9 +73,17 @@ function Assistant() {
     setIsLoading(true);
 
     try {
+      const history = messages.map(({ role, content }) => ({
+        role,
+        content,
+      }));
+
       const result = await apiRequest("/assistant", {
         method: "POST",
-        body: JSON.stringify({ message: text }),
+        body: JSON.stringify({
+          message: text,
+          history,
+        }),
       });
 
       setMessages((prev) => [
@@ -88,7 +96,9 @@ function Assistant() {
         ...prev,
         {
           role: "assistant",
-          content: "Sorry, I ran into an issue. Please try again.",
+          content:
+            error?.message ||
+            "Assistant could not respond right now.",
           time: getNow(),
         },
       ]);

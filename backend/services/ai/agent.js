@@ -1,585 +1,344 @@
-import { chat } from "../llm/ollamaClient.js";
-
+import { chat } from "../llm/index.js";
 import {
-    connectMcp,
-    listMcpTools,
-    callMcpTool,
+  connectMcp,
+  listMcpTools,
+  callMcpTool,
 } from "../mcp/mcpClient.js";
-
+import { classifyReply } from "./replyClassifier.js";
+import { validateToolCall } from "./validator.js";
+import { decideIntent, INTENT } from "./intentRouter.js";
+import { fastIntent } from "./fastIntent.js";
+import { fastRules } from "./fastRules.js";
+import { shrinkResult } from "./summarizer.js";
+import { formatAnswer } from "./formatAnswer.js";
+import { guardNumbers } from "./numberGuard.js";
+import { getDataVersion } from "./dataVersion.js";
 import {
-    convertMcpToolsToOllama,
-} from "./toolAdapter.js";
+  greetTpl,
+  topCategoriesTpl,
+  transactionsTpl,
+  monthlyTpl,
+  summaryTpl,
+  categoryTotalTpl,
+  fallbackTpl,
+} from "./templates.js";
 
-import {
-    classifyReply,
-} from "./replyClassifier.js";
+const CACHE_TTL = 5 * 60 * 1000;
+export const aiCache = new Map();
 
-import {
-    validateToolCall,
-} from "./validator.js";
+function parseMcp(res) {
+  const txt = res?.content?.[0]?.text;
+  if (typeof txt === "string") {
+    try {
+      return JSON.parse(txt);
+    } catch {
+      return null;
+    }
+  }
+  return res;
+}
 
-import {
-    decideIntent,
-    INTENT,
-} from "./intentRouter.js";
+function cacheKey(name, args, userId) {
+  const uid = String(userId || "anon");
+  const ver = getDataVersion(uid);
+  return `${uid}:${name}:${JSON.stringify(args)}:v${ver}`;
+}
 
+function readCache(key) {
+  const hit = aiCache.get(key);
+  if (!hit) return null;
+  if (Date.now() - hit.ts < CACHE_TTL) return hit.val;
+  aiCache.delete(key);
+  return null;
+}
+
+function writeCache(key, val) {
+  if (key && !val?.isError) {
+    aiCache.set(key, { val, ts: Date.now() });
+  }
+}
+
+async function execMcp(name, rawArgs, state) {
+  const args = { ...(rawArgs || {}) };
+  delete args.userId;
+  const reqKey = `${name}:${JSON.stringify(args)}`;
+  if (state.reqCache.has(reqKey)) {
+    return await state.reqCache.get(reqKey);
+  }
+
+  const cKey = cacheKey(name, args, state.userId);
+  const cached = readCache(cKey);
+  if (cached) {
+    console.log("Cache hit:", cKey);
+    state.reqCache.set(reqKey, Promise.resolve(cached));
+    state.toolsUsed.push(name);
+    return cached;
+  }
+
+  await connectMcp();
+  if (!state.mcpTools.length) {
+    state.mcpTools = await listMcpTools();
+  }
+  const check = validateToolCall(
+    { function: { name, arguments: args } },
+    state.mcpTools
+  );
+  if (!check.valid) {
+    return { isError: true, error: check.error };
+  }
+
+  const lbl = `mcp_${name}`;
+  console.time(lbl);
+  const p = callMcpTool(name, check.arguments, {
+    userId: state.userId,
+    token: state.token,
+  })
+    .then((out) => {
+      writeCache(cKey, out);
+      return out;
+    })
+    .finally(() => console.timeEnd(lbl));
+
+  state.reqCache.set(reqKey, p);
+  const res = await p;
+  state.toolsUsed.push(name);
+  return res;
+}
+
+function sortTop5Cats(catData) {
+  const list = catData?.categories || [];
+  return list
+    .map((c) => ({
+      name: c.category || "Other",
+      total: Number(c.amount) || 0,
+    }))
+    .filter((c) => c.total > 0)
+    .sort((a, b) => b.total - a.total)
+    .slice(0, 5);
+}
+
+async function runFastPlan(plan, curMonth, state) {
+  console.time("fast_step");
+  try {
+    if (plan.plan === "greeting") {
+      return greetTpl();
+    }
+    if (plan.plan === "getTopCategories") {
+      const res = await execMcp(
+        "get_spending_by_category",
+        { month: curMonth },
+        state
+      );
+      const top5 = sortTop5Cats(parseMcp(res));
+      return topCategoriesTpl(top5);
+    }
+    if (plan.plan === "getTransactions") {
+      const res = await execMcp(
+        "get_transactions",
+        { limit: plan.limit },
+        state
+      );
+      const data = parseMcp(res);
+      const shrunk = shrinkResult(
+        "get_transactions",
+        res,
+        plan.limit
+      );
+      const rows = shrunk.transactions || [];
+      const totalAvail = data?.total ?? rows.length;
+      return transactionsTpl(rows, plan.limit, totalAvail);
+    }
+    if (plan.plan === "getMonthly") {
+      const res = await execMcp(
+        "get_monthly_summary",
+        { month: curMonth },
+        state
+      );
+      const data = parseMcp(res);
+      return monthlyTpl(data?.summary, curMonth);
+    }
+    if (plan.plan === "getSummary") {
+      const res = await execMcp(
+        "get_monthly_summary",
+        { month: curMonth },
+        state
+      );
+      const data = parseMcp(res);
+      return summaryTpl(data?.summary, curMonth);
+    }
+    if (plan.plan === "getCategoryTotal") {
+      const res = await execMcp(
+        "get_spending_by_category",
+        { month: curMonth },
+        state
+      );
+      const data = parseMcp(res);
+      const cats = data?.categories || [];
+      const match = cats.find(
+        (c) =>
+          c.category?.toLowerCase() === plan.category
+      );
+      const total = match ? Number(match.amount) || 0 : 0;
+      return categoryTotalTpl(
+        plan.category,
+        total,
+        curMonth
+      );
+    }
+    return null;
+  } finally {
+    console.timeEnd("fast_step");
+  }
+}
+
+function cleanHistory(history) {
+  return history
+    .slice(-4)
+    .filter((m) => {
+      const c = String(m?.content || "").trim();
+      if (!c) return false;
+      if (c.startsWith("{") || c.startsWith("[")) {
+        return false;
+      }
+      if (c.includes("Bearer ") || c.includes("eyJ")) {
+        return false;
+      }
+      return m.role === "user" || m.role === "assistant";
+    })
+    .map((m) => ({
+      role: m.role,
+      content: m.content.trim(),
+    }));
+}
+
+function buildFactsPrompt(facts, curDate) {
+  const lines = [
+    "You are Pennywise AI personal finance assistant.",
+    `Today is ${curDate}. Answer in English concisely.`,
+    "Never invent numbers not in FACTS or user msg.",
+    "Use Rs or ₹. Never show raw JSON.",
+  ];
+  if (facts) {
+    lines.push(`FACTS: ${JSON.stringify(facts)}`);
+  }
+  return lines.join("\n");
+}
 
 export async function runAgent(
-    message,
-    { userId, token, history = [] } = {}
+  message,
+  { userId, token, history = [] } = {}
 ) {
-
+  console.time("agent_total");
+  try {
     console.log("\nInitializing Pennywise AI agent...");
+    const curDate = new Date().toISOString().slice(0, 10);
+    const curMonth = curDate.slice(0, 7);
+    const state = {
+      userId,
+      token,
+      mcpTools: [],
+      reqCache: new Map(),
+      toolsUsed: [],
+    };
 
-    const intentResult = await decideIntent(message);
-
-    console.log(
-        `Intent Router: ${intentResult.intent}${intentResult.fallback ? " (fallback)" : ""
-        }`
-    );
-
-    const isPennywise =
-        intentResult.intent === INTENT.PENNYWISE;
-    let mcpTools = [];
-    let ollamaTools = undefined;
-
-    if (isPennywise) {
-
-        /*
-         * --------------------------------------------------
-         * Connect to MCP only for Pennywise questions
-         * --------------------------------------------------
-         */
-        await connectMcp();
-
-        /*
-         * --------------------------------------------------
-         * Get the tools currently exposed by MCP
-         * --------------------------------------------------
-         */
-        mcpTools =
-            await listMcpTools();
-
-        /*
-         * --------------------------------------------------
-         * Convert MCP tools into Ollama tool format
-         * --------------------------------------------------
-         */
-        ollamaTools =
-            convertMcpToolsToOllama(mcpTools);
+    console.time("intent");
+    const rule = fastRules(message);
+    if (rule) {
+      console.timeEnd("intent");
+      console.log("FastRule:", rule.plan);
+      const answer = await runFastPlan(
+        rule,
+        curMonth,
+        state
+      );
+      return { answer, toolsUsed: state.toolsUsed };
     }
 
-    /*
-     * --------------------------------------------------
-     * 4. Current date and month
-     * --------------------------------------------------
-     */
-    const currentDate =
-        new Date().toISOString().slice(0, 10);
+    const fast = fastIntent(message);
+    const intentRes = fast
+      ? { intent: fast }
+      : await decideIntent(message);
+    console.timeEnd("intent");
+    console.log("Intent:", intentRes.intent);
 
-    const currentMonth =
-        currentDate.slice(0, 7);
+    const isPenny = intentRes.intent === INTENT.PENNYWISE;
+    let facts = null;
 
+    if (isPenny) {
+      console.time("facts_mcp");
+      const [sumR, catR, budR] = await Promise.all([
+        execMcp(
+          "get_monthly_summary",
+          { month: curMonth },
+          state
+        ),
+        execMcp(
+          "get_spending_by_category",
+          { month: curMonth },
+          state
+        ),
+        execMcp(
+          "get_budget_status",
+          { month: curMonth },
+          state
+        ),
+      ]);
+      facts = {
+        month: curMonth,
+        summary: parseMcp(sumR)?.summary || null,
+        categories: parseMcp(catR)?.categories || [],
+        budgets: parseMcp(budR)?.summary || [],
+      };
+      console.timeEnd("facts_mcp");
+    }
 
-    /*
-     * --------------------------------------------------
-     * 5. Conversation messages
-     * --------------------------------------------------
-     */
+    const tplFallback = fallbackTpl(facts, curMonth);
     const messages = [
-
-        {
-            role: "system",
-
-            content: `
-You are Pennywise AI, a helpful personal expense assistant.
-
-Today is ${currentDate}.
-The current month is ${currentMonth}.
-
-Users can ask general questions or questions about their Pennywise financial data.
-
-For Pennywise financial questions:
-- Use the appropriate Pennywise tool.
-- Never guess or invent financial numbers, categories, transactions, income sources, or other financial data.
-- If the user does not specify a month, use the current month.
-- Clearly say when you are referring to the current month.
-- Use get_monthly_summary for total income, total expense, and balance.
-- Use get_spending_by_category for expense totals grouped by category.
-- If the user asks for both monthly totals and an expense-category breakdown, use both tools.
-- Only report financial information that was returned by Pennywise tools.
-- If a requested type of financial breakdown is not available from the tools, clearly say that the available data does not provide that breakdown.
-- For get_transactions, the limit must never exceed 100.
-- Do not invent a transaction limit of 1000 or any other value above the tool's allowed limit.
-- When get_monthly_summary returns totalIncome, totalExpense, and balance, use the returned balance exactly as the net profit/loss figure.
-- Never calculate, recalculate, estimate, or modify the balance yourself.
-- Never perform arithmetic on financial values when the Pennywise tool already provides the calculated result.
-- CRITICAL balance rule — the balance is already (totalIncome - totalExpense). Do NOT subtract totalExpense from balance again.
-  WRONG (never do this): balance(725004) - totalExpense(59995) = 665009
-  CORRECT: Net profit = balance = 725004 (use the number directly, do not modify it)
-
-For general questions:
-- Answer normally using your own knowledge.
-- Do not use Pennywise tools.
-- Do not invent tools, APIs, functions, JSON tool requests, or external tool calls.
-- Only use a tool when you return a native tool call for one of the provided Pennywise tools.
-
-When deciding whether another Pennywise tool is needed:
-- If more information is required, make another native tool call.
-- Never write a tool call, tool name, parameters, or JSON representation of a tool call as normal text.
-- Never say that you "need to use" a tool. Actually call the tool using the native tool-calling mechanism.
-- If the user asks for a detailed expense breakdown, use get_spending_by_category in addition to get_monthly_summary.
-- If multiple Pennywise tools are needed, call them before giving the final answer.
-
-After all required tools have returned:
-- Answer the user in plain language.
-- Use only information returned by the tools.
-- Use ₹ for money.
-- Do not show raw JSON.
-- Do not mention internal MCP implementation unless the user asks.
-- Never invent financial numbers, categories, income sources, transactions, or other financial data.
-- If the available tools do not provide a requested breakdown, clearly say that the breakdown is not available.
-            `,
-        },
-        ...history,
-
-        {
-            role: "user",
-            content: message,
-        },
-
+      {
+        role: "system",
+        content: buildFactsPrompt(facts, curDate),
+      },
+      ...cleanHistory(history),
+      { role: "user", content: message },
     ];
 
-
-    /*
-     * --------------------------------------------------
-     * 6. Keep track of tools used
-     * --------------------------------------------------
-     */
-    const toolsUsed = [];
-
-    /*
-     * Cache MCP results so the same tool with the same
-     * arguments is not executed more than once.
-     */
-    const toolResultCache = new Map();
-
-
-    /*
-     * --------------------------------------------------
-     * 7. Maximum number of AI/tool steps
-     *
-     * Prevents infinite tool-calling loops.
-     * --------------------------------------------------
-     */
-    for (let step = 0; step < 6; step++) {
-
-        console.log(
-            `\nAI step ${step + 1}`
-        );
-
-
-        /*
-         * --------------------------------------------------
-         * Ask Ollama
-         * --------------------------------------------------
-         */
-        const response = await chat({
-            messages,
-            tools: ollamaTools,
-            temperature: 0,
-        });
-
-
-        console.log(
-            "Ollama response:",
-            JSON.stringify(response, null, 2)
-        );
-
-
-        /*
-         * Add Ollama's response to the conversation.
-         */
-        messages.push(response);
-
-
-        /*
-         * --------------------------------------------------
-         * Classify the Ollama response
-         * --------------------------------------------------
-         */
-        const reply =
-            classifyReply(response);
-
-
-        console.log(
-            "Reply classification:",
-            reply.type
-        );
-
-
-        /*
-         * --------------------------------------------------
-         * CASE 1
-         *
-         * Normal answer.
-         *
-         * Example:
-         * "The capital of France is Paris."
-         * --------------------------------------------------
-         */
-        if (reply.type === "NORMAL_ANSWER") {
-
-            /*
-             * --------------------------------------------------
-             * Grounding guard: category breakdown required?
-             *
-             * If the user's message contains keywords that
-             * indicate they want an expense-category breakdown,
-             * and get_spending_by_category has NOT yet been
-             * executed, do NOT accept this answer.
-             *
-             * Instead, push a reminder into the conversation
-             * so that Ollama is forced to make the real native
-             * tool call before giving a final answer.
-             *
-             * This prevents Ollama from hallucinating category
-             * data (e.g. "Entertainment ₹2000") when the only
-             * tool that was actually called was get_monthly_summary.
-             * --------------------------------------------------
-             */
-            const categoryKeywords = [
-                "categor",      // category / categories
-                "breakdown",
-                "spending by",
-                "by category",
-                "expense detail",
-                "expense break",
-            ];
-
-            const userWantsCategoryBreakdown =
-                isPennywise &&
-                categoryKeywords.some((kw) =>
-                    message.toLowerCase().includes(kw)
-                );
-
-            const categoryToolExecuted =
-                toolsUsed.includes("get_spending_by_category");
-
-            if (userWantsCategoryBreakdown && !categoryToolExecuted) {
-
-                console.log(
-                    "\nGrounding guard: user requested category breakdown " +
-                    "but get_spending_by_category has not been called yet. " +
-                    "Continuing tool-calling loop."
-                );
-
-                /*
-                 * Remove the premature "I will call..." assistant
-                 * message that was just pushed to `messages`.
-                 *
-                 * Leaving it in context anchors Ollama into more
-                 * text-only replies instead of a native tool call.
-                 * Removing it means the next Ollama turn sees:
-                 *   assistant: get_monthly_summary result
-                 *   tool:      grounding reminder
-                 * ...which reliably produces a native tool call.
-                 */
-                messages.pop();
-
-                /*
-                 * Push a system reminder so Ollama understands
-                 * it still needs to call get_spending_by_category
-                 * using a native tool call before answering.
-                 */
-                messages.push({
-                    role: "tool",
-                    tool_name: "pennywise_agent",
-                    content: JSON.stringify({
-                        reminder:
-                            "The user requested an expense-category breakdown. " +
-                            "You have not yet called get_spending_by_category. " +
-                            "You MUST make a native get_spending_by_category tool call " +
-                            "before providing your final answer. " +
-                            "Do NOT invent or guess any category names or amounts.",
-                    }),
-                });
-
-                /*
-                 * Continue the loop — do NOT return yet.
-                 */
-                continue;
-            }
-
-            return {
-                answer: reply.content,
-                toolsUsed,
-            };
-
-        }
-
-
-        /*
-         * --------------------------------------------------
-         * CASE 2
-         *
-         * Fake tool JSON.
-         *
-         * Example:
-         *
-         * {
-         *   "name": "wikipedia",
-         *   "parameters": {}
-         * }
-         *
-         * This is NOT a native tool call.
-         * --------------------------------------------------
-         */
-        if (reply.type === "FAKE_TOOL_JSON") {
-
-            throw new Error(
-                "Ollama returned a fake tool request instead of a native tool call."
-            );
-
-        }
-
-
-        /*
-         * --------------------------------------------------
-         * CASE 3
-         *
-         * Invalid Ollama response.
-         * --------------------------------------------------
-         */
-        if (reply.type === "INVALID_RESPONSE") {
-
-            throw new Error(
-                reply.reason
-            );
-
-        }
-
-
-        /*
-         * --------------------------------------------------
-         * CASE 4
-         *
-         * We expect a real native tool call here.
-         * --------------------------------------------------
-         */
-        if (reply.type !== "NATIVE_TOOL_CALL") {
-
-            throw new Error(
-                `Unknown Ollama reply type: ${reply.type}`
-            );
-
-        }
-
-
-        /*
-         * --------------------------------------------------
-         * 8. Process every native tool call
-         * --------------------------------------------------
-         */
-        for (const toolCall of reply.toolCalls) {
-
-
-            /*
-             * --------------------------------------------------
-             * Validate the tool call BEFORE MCP execution.
-             * --------------------------------------------------
-             */
-            const validation =
-                validateToolCall(
-                    toolCall,
-                    mcpTools
-                );
-
-
-            /*
-             * --------------------------------------------------
-             * Invalid tool call
-             *
-             * DO NOT call MCP.
-             * Send the error back to Ollama.
-             * --------------------------------------------------
-             */
-            if (!validation.valid) {
-
-                console.log(
-                    "\nTool validation failed:"
-                );
-
-                console.log(
-                    validation.error
-                );
-
-
-                messages.push({
-
-                    role: "tool",
-
-                    tool_name:
-                        toolCall.function?.name ||
-                        "unknown",
-
-                    content: JSON.stringify({
-
-                        success: false,
-
-                        error:
-                            validation.error,
-
-                        details:
-                            validation.details || [],
-
-                    }),
-
-                });
-
-
-                /*
-                 * Continue to the next AI step.
-                 *
-                 * Ollama will receive the validation
-                 * error and can try again.
-                 */
-                continue;
-            }
-
-
-            /*
-             * --------------------------------------------------
-             * Valid tool call
-             * --------------------------------------------------
-             */
-            const toolName =
-                validation.toolName;
-
-
-            const arguments_ =
-                validation.arguments;
-
-
-            console.log(
-                "\nCalling MCP tool:"
-            );
-
-            console.log(
-                toolName
-            );
-
-
-            console.log(
-                "Arguments:",
-                JSON.stringify(
-                    arguments_,
-                    null,
-                    2
-                )
-            );
-
-
-            /*
-             * --------------------------------------------------
-             * Execute the validated MCP tool
-             * --------------------------------------------------
-             */
-            /*
- * --------------------------------------------------
- * Create a unique key for this tool call.
- *
- * The same tool with the same arguments will produce
- * the same key.
- * --------------------------------------------------
- */
-            const toolCallKey =
-                `${toolName}:${JSON.stringify(arguments_)}`;
-
-
-            /*
-             * --------------------------------------------------
-             * Check whether this exact tool call was already
-             * executed.
-             * --------------------------------------------------
-             */
-            let result;
-
-            if (toolResultCache.has(toolCallKey)) {
-
-                console.log(
-                    "\nUsing cached MCP result:"
-                );
-
-                console.log(
-                    toolName
-                );
-
-                result =
-                    toolResultCache.get(toolCallKey);
-
-            } else {
-
-                /*
-                 * --------------------------------------------------
-                 * Execute the validated MCP tool.
-                 * --------------------------------------------------
-                 */
-                result = await callMcpTool(
-                    toolName,
-                    arguments_,
-                    {
-                        userId,
-                        token,
-                    }
-                );
-                /*
-                 * Store the result so an identical future
-                 * request does not call MCP again.
-                 */
-                toolResultCache.set(
-                    toolCallKey,
-                    result
-                );
-
-                /*
-                 * Record the tool only when it was actually
-                 * executed.
-                 */
-                toolsUsed.push(
-                    toolName
-                );
-            }
-
-
-            /*
-             * --------------------------------------------------
-             * Give the MCP result back to Ollama.
-             * --------------------------------------------------
-             */
-            messages.push({
-
-                role: "tool",
-
-                tool_name:
-                    toolName,
-
-                content:
-                    JSON.stringify(result),
-
-            });
-
-        }
-
+    console.time("llm_answer");
+    const res = await chat({
+      label: "answer",
+      messages,
+      timeoutMs: 15000,
+    });
+    console.timeEnd("llm_answer");
+
+    if (!res?.content) {
+      return {
+        answer: tplFallback,
+        toolsUsed: state.toolsUsed,
+      };
     }
 
+    const reply = classifyReply(res);
+    if (reply.type !== "NORMAL_ANSWER") {
+      return {
+        answer: tplFallback,
+        toolsUsed: state.toolsUsed,
+      };
+    }
 
-    /*
-     * --------------------------------------------------
-     * Maximum step limit reached.
-     * --------------------------------------------------
-     */
-    throw new Error(
-        "Pennywise AI exceeded the maximum number of tool steps."
-    );
+    const guarded = isPenny
+      ? guardNumbers(
+          reply.content,
+          facts,
+          message,
+          tplFallback
+        )
+      : reply.content;
+
+    return {
+      answer: formatAnswer(guarded),
+      toolsUsed: state.toolsUsed,
+    };
+  } finally {
+    console.timeEnd("agent_total");
+  }
 }

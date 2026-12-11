@@ -1,4 +1,4 @@
-const API_URL = "http://localhost:5000/api";
+import { API_URL } from "./api";
 
 export async function getTransactions(token) {
     const response = await fetch(`${API_URL}/transactions`,{
@@ -7,6 +7,7 @@ export async function getTransactions(token) {
             authorization: `Bearer ${token}`,
         },
     });
+    const data = await response.json();
 
     if (!response.ok) {
         throw new Error(

@@ -3,8 +3,29 @@ import { runAgent } from "../services/ai/agent.js";
 import protect from "../middleware/authMiddleware.js";
 
 const router = express.Router();
+const chatHits = new Map();
+const RATE_LIMIT = 6;
+const RATE_WINDOW_MS = 60 * 1000;
 
-router.post("/", protect, async (req, res) => {
+function rateLimitChat(req, res, next) {
+  const uid = String(req.user?.id || req.userId || req.ip);
+  const now = Date.now();
+  const prev = (chatHits.get(uid) || []).filter(
+    (t) => now - t < RATE_WINDOW_MS
+  );
+  if (prev.length >= RATE_LIMIT) {
+    chatHits.set(uid, prev);
+    return res.status(429).json({
+      success: false,
+      message: "Rate limit: max 6 chat requests per minute.",
+    });
+  }
+  prev.push(now);
+  chatHits.set(uid, prev);
+  next();
+}
+
+router.post("/", protect, rateLimitChat, async (req, res) => {
     try {
         const { message, history = [] } = req.body;
 
@@ -41,7 +62,7 @@ router.post("/", protect, async (req, res) => {
             .filter((item) => item.content);
 
         const result = await runAgent(message.trim(), {
-            userId: req.userId,
+            userId: req.user?.id || req.userId,
             token: req.headers.authorization,
             history: cleanedHistory,
         });

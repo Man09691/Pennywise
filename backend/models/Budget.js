@@ -57,6 +57,8 @@ budgetSchema.index(
     }
 );
 
+budgetSchema.index({ user: 1, category: 1, month: 1 });
+
 const Budget = mongoose.model("Budget", budgetSchema);
 
 export default Budget;

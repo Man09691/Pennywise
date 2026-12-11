@@ -1,7 +1,10 @@
 import "dotenv/config";
 
 
-const API_URL = (process.env.PENNYWISE_API_URL || "http://localhost:5000").replace(/\/$/, "");
+const PORT = process.env.PORT || 5000;
+const API_URL = (
+  process.env.PENNYWISE_API_URL || `http://127.0.0.1:${PORT}`
+).replace(/\/$/, "");
 
 
 async function request(path, token, options = {}) {

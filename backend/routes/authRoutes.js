@@ -6,6 +6,27 @@ import protect from "../middleware/authMiddleware.js";
 
 
 const router = express.Router();
+const loginHits = new Map();
+const MAX_LOGIN = 10;
+const LOGIN_WIN_MS = 15 * 60 * 1000;
+
+function loginLimit(req, res, next) {
+  const key = req.ip || "unknown";
+  const now = Date.now();
+  const hits = (loginHits.get(key) || []).filter(
+    (t) => now - t < LOGIN_WIN_MS
+  );
+  if (hits.length >= MAX_LOGIN) {
+    loginHits.set(key, hits);
+    return res.status(429).json({
+      success: false,
+      message: "Too many login tries. Try in 15 min.",
+    });
+  }
+  hits.push(now);
+  loginHits.set(key, hits);
+  next();
+}
 
 router.post("/signup", async (req, res) => {
     try {
@@ -72,7 +93,7 @@ router.post("/signup", async (req, res) => {
     }
 });
 
-router.post('/login', async (req, res) => {
+router.post("/login", loginLimit, async (req, res) => {
     try {
         const { email, password } = req.body;
 

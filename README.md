@@ -1,8 +1,30 @@
-# 💰 Pennywise
+# Pennywise
 
-**A full-stack personal expense tracker built with the MERN stack.**
+Personal expense tracker built with the MERN stack
+and an MCP-powered AI assistant.
 
-Pennywise is a personal finance management application designed to make everyday income and expense tracking simple, organized, searchable, and easy to manage — complete with bank statement import and smart transaction categorization.
+- **Live Demo:** Coming Soon
+- **Demo Login:** `demo@pennywise.com` / `Demo@123`
+- **Env Template:** See `backend/.env.example` (`PORT`,
+  `MONGO_URI`, `JWT_SECRET`, `FRONTEND_URL`,
+  `GROQ_API_KEY`, `GEMINI_API_KEY` - no secret values)
+
+## How to Run
+```bash
+cd backend && npm install && npm start
+cd mcp-server && npm install
+cd frontend && npm install && npm run dev
+```
+
+## Key Features
+- Income and expense CRUD with soft deletion
+- Category and monthly budget tracking
+- CSV and SBI PDF bank statement import
+- Fast-path AI assistant with MCP tool isolation
+- JWT auth, rate limiting, and per-user data caching
+
+## Screenshots
+Screenshots - To be added after deploy.
 
 ---
 

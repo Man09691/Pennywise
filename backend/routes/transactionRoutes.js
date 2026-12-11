@@ -3,6 +3,9 @@ import mongoose from "mongoose";
 import Transaction from "../models/Transaction.js";
 import protect from "../middleware/authMiddleware.js";
 import Category from "../models/Category.js";
+import {
+    bumpDataVersion,
+} from "../services/ai/dataVersion.js";
 
 const router = express.Router();
 
@@ -131,6 +134,8 @@ router.post("/", protect, async (req, res) => {
             date,
             note: note ? note.trim() : "",
         });
+
+        bumpDataVersion(req.userId);
 
 
         return res.status(201).json({
@@ -682,6 +687,10 @@ router.post(
                     )
                     : [];
 
+            if (insertedTransactions.length > 0) {
+                bumpDataVersion(req.userId);
+            }
+
 
             // ==================================================
             // RESPONSE
@@ -740,98 +749,101 @@ router.post(
 // GET /api/transactions
 // ======================================================
 
-router.get(
-    "/",
-    protect,
-    async (req, res) => {
-        try {
-            const {
-                from,
-                to,
-                category,
-                type,
-                limit,
-            } = req.query;
+router.get("/", protect, async (req, res) => {
+  try {
+    const {
+      from,
+      to,
+      category,
+      type,
+      limit,
+      page,
+    } = req.query;
 
-            const query = {
-                user: req.userId,
-                isDeleted: false,
-            };
+    const rawLim = parseInt(limit, 10);
+    const lim = Number.isFinite(rawLim) && rawLim > 0
+      ? Math.min(100, rawLim)
+      : 10;
+    const rawPg = parseInt(page, 10);
+    const pg = Number.isFinite(rawPg) && rawPg > 0
+      ? rawPg
+      : 1;
+    const skip = (pg - 1) * lim;
 
-            // Date range filtering
-            if (from || to) {
-                query.date = {};
+    const query = {
+      user: req.userId,
+      isDeleted: false,
+    };
 
-                if (from) {
-                    query.date.$gte = new Date(from);
-                }
-
-                if (to) {
-                    query.date.$lte = new Date(to);
-                }
-            }
-
-            // Category filtering
-            if (category) {
-                query.category = category;
-            }
-
-            // Income / expense filtering
-            if (type) {
-                if (!["income", "expense"].includes(type)) {
-                    return res.status(400).json({
-                        success: false,
-                        message:
-                            "Invalid transaction type. Use income or expense.",
-                    });
-                }
-
-                query.type = type;
-            }
-
-            let transactionQuery = Transaction.find(query)
-                .populate("category", "name type")
-                .sort({
-                    date: -1,
-                });
-
-            // Optional result limit
-            if (limit) {
-                const parsedLimit = Number(limit);
-
-                if (
-                    !Number.isInteger(parsedLimit) ||
-                    parsedLimit < 1 ||
-                    parsedLimit > 100
-                ) {
-                    return res.status(400).json({
-                        success: false,
-                        message:
-                            "Limit must be an integer between 1 and 100.",
-                    });
-                }
-
-                transactionQuery = transactionQuery.limit(
-                    parsedLimit
-                );
-            }
-
-            const transactions =
-                await transactionQuery;
-
-            return res.status(200).json({
-                success: true,
-                transactions,
-            });
-
-        } catch (error) {
-            return res.status(500).json({
-                success: false,
-                message: error.message,
-            });
-        }
+    if (from || to) {
+      query.date = {};
+      if (from) query.date.$gte = new Date(from);
+      if (to) query.date.$lte = new Date(to);
     }
-);
+
+    if (category) {
+      if (isValidObjectId(category)) {
+        query.category = category;
+      } else {
+        const safe = String(category)
+          .trim()
+          .replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const catDoc = await Category.findOne({
+          isDeleted: false,
+          name: new RegExp(`^${safe}$`, "i"),
+          $or: [{ isDefault: true }, { user: req.userId }],
+        });
+        if (!catDoc) {
+          return res.status(200).json({
+            success: true,
+            transactions: [],
+            total: 0,
+            page: pg,
+            limit: lim,
+            totalPages: 0,
+          });
+        }
+        query.category = catDoc._id;
+      }
+    }
+
+    if (type) {
+      if (!["income", "expense"].includes(type)) {
+        return res.status(400).json({
+          success: false,
+          message: "Use income or expense.",
+        });
+      }
+      query.type = type;
+    }
+
+    const txQuery = Transaction.find(query)
+      .populate("category", "name type")
+      .sort({ date: -1, createdAt: -1 })
+      .skip(skip)
+      .limit(lim);
+
+    const [transactions, total] = await Promise.all([
+      txQuery,
+      Transaction.countDocuments(query),
+    ]);
+    const totalPages = Math.ceil(total / lim);
+
+    return res.status(200).json({
+      success: true,
+      transactions,
+      total,
+      page: pg,
+      limit: lim,
+      totalPages,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+  }
+});
 
 
 // ======================================================
@@ -942,6 +954,7 @@ router.put(
 
 
             await transaction.save();
+            bumpDataVersion(req.userId);
 
 
             return res.status(200).json({
@@ -1002,6 +1015,7 @@ router.delete(
 
 
             await transaction.save();
+            bumpDataVersion(req.userId);
 
 
             return res.status(200).json({

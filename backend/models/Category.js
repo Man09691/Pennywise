@@ -54,6 +54,19 @@ categorySchema.index(
     }
 );
 
+// Prevent duplicate user-owned categories
+categorySchema.index(
+  { user: 1, name: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      isDefault: false,
+      isDeleted: false,
+      user: { $type: "objectId" },
+    },
+  }
+);
+
 const Category = mongoose.model(
     "Category",
     categorySchema

@@ -12,6 +12,7 @@ import ProtectedRoute from "./components/ProtectedRoute";
 import Sidebar from "./components/layout/Sidebar";
 import PublicRoute from "./components/PublicRoute";
 import { ThemeProvider } from "./context/ThemeContext";
+import WakeBanner from "./components/layout/WakeBanner";
 
 import Assistant from "./components/assistant/Assistant";
 
@@ -42,6 +43,7 @@ function HomeRedirect() {
 function App() {
   return (
     <ThemeProvider>
+      <WakeBanner />
       <BrowserRouter>
         <Routes>
           {/* ========================================

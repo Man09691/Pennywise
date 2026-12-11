@@ -19,7 +19,14 @@ function Sidebar() {
     <aside className="sidebar">
       {/* Brand */}
       <div className="sidebar-brand">
-        <div className="brand-logo">P</div>
+        <div className="brand-logo">
+          <img
+            src="/favicon.svg"
+            alt="Rs"
+            width="28"
+            height="28"
+          />
+        </div>
 
         <span>Pennywise</span>
       </div>
