@@ -162,14 +162,16 @@ export async function get_monthly_summary(args, userId) {
 }
 
 export async function get_spending_by_category(
-  args,
+  args = {},
   userId
 ) {
   const { year, month, monthStr } = parseMonth(args?.month);
   const { start, end } = monthRange(year, month);
+  const txType =
+    args?.type === "income" ? "income" : "expense";
   const rows = await Transaction.find({
     user: userId,
-    type: "expense",
+    type: txType,
     isDeleted: false,
     date: { $gte: start, $lt: end },
   })
@@ -181,12 +183,13 @@ export async function get_spending_by_category(
     const name = tx.category?.name || "Other";
     totals[name] = (totals[name] || 0) + tx.amount;
   }
-  const categories = Object.entries(totals).map(
-    ([category, amount]) => ({ category, amount })
-  );
+  const categories = Object.entries(totals)
+    .map(([category, amount]) => ({ category, amount }))
+    .sort((a, b) => b.amount - a.amount);
   return {
     found: categories.length > 0,
     month: monthStr,
+    type: txType,
     categories,
   };
 }
@@ -329,7 +332,13 @@ export const TOOL_SCHEMAS = [
     name: "get_spending_by_category",
     inputSchema: {
       type: "object",
-      properties: { month: { type: "string" } },
+      properties: {
+        month: { type: "string" },
+        type: {
+          type: "string",
+          enum: ["income", "expense"],
+        },
+      },
       required: ["month"],
     },
   },

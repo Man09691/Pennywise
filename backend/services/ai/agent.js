@@ -42,7 +42,18 @@ function parseMcp(res) {
 function cacheKey(name, args, userId) {
   const uid = String(userId || "anon");
   const ver = getDataVersion(uid);
-  return `${uid}:${name}:${JSON.stringify(args)}:v${ver}`;
+  if (name === "get_spending_by_category") {
+    const m = args?.month || "";
+    const t =
+      args?.type === "income" ? "income" : "expense";
+    return `${uid}:${name}:${m}:${t}:v${ver}`;
+  }
+  const keys = Object.keys(args || {});
+  const scope =
+    args?.month && keys.length === 1
+      ? args.month
+      : JSON.stringify(args || {});
+  return `${uid}:${name}:${scope}:v${ver}`;
 }
 
 function readCache(key) {
@@ -136,13 +147,15 @@ async function runFastPlan(plan, curMonth, state) {
       return greetTpl();
     }
     if (plan.plan === "getTopCategories") {
+      const m = plan.month || curMonth;
+      const t = plan.type || "expense";
       const res = await execMcp(
         "get_spending_by_category",
-        { month: curMonth },
+        { month: m, type: t },
         state
       );
       const top5 = sortTop5Cats(parseMcp(res));
-      return topCategoriesTpl(top5, curMonth);
+      return topCategoriesTpl(top5, m, t);
     }
     if (plan.plan === "getTransactions") {
       const res = await execMcp(
@@ -161,27 +174,30 @@ async function runFastPlan(plan, curMonth, state) {
       return transactionsTpl(rows, plan.limit, totalAvail);
     }
     if (plan.plan === "getMonthly") {
+      const m = plan.month || curMonth;
       const res = await execMcp(
         "get_monthly_summary",
-        { month: curMonth },
+        { month: m },
         state
       );
       const data = parseMcp(res);
-      return monthlyTpl(data?.summary, curMonth);
+      return monthlyTpl(data?.summary, m);
     }
     if (plan.plan === "getSummary") {
+      const m = plan.month || curMonth;
       const res = await execMcp(
         "get_monthly_summary",
-        { month: curMonth },
+        { month: m },
         state
       );
       const data = parseMcp(res);
-      return summaryTpl(data?.summary, curMonth);
+      return summaryTpl(data?.summary, m);
     }
     if (plan.plan === "getCategoryBudget") {
+      const m = plan.month || curMonth;
       const res = await execMcp(
         "get_budget_status",
-        { month: curMonth, category: plan.category },
+        { month: m, category: plan.category },
         state
       );
       const data = parseMcp(res);
@@ -191,9 +207,10 @@ async function runFastPlan(plan, curMonth, state) {
       return definitionTpl(plan.term);
     }
     if (plan.plan === "getCategoryTotal") {
+      const m = plan.month || curMonth;
       const res = await execMcp(
         "get_spending_by_category",
-        { month: curMonth },
+        { month: m },
         state
       );
       const data = parseMcp(res);
@@ -203,11 +220,7 @@ async function runFastPlan(plan, curMonth, state) {
           c.category?.toLowerCase() === plan.category
       );
       const total = match ? Number(match.amount) || 0 : 0;
-      return categoryTotalTpl(
-        plan.category,
-        total,
-        curMonth
-      );
+      return categoryTotalTpl(plan.category, total, m);
     }
     return null;
   } finally {
@@ -240,7 +253,9 @@ function buildFactsPrompt(facts, curDate) {
     "You are Pennywise AI personal finance assistant.",
     `Today is ${curDate}. Answer in English concisely.`,
     "Never invent numbers not in FACTS or user msg.",
-    "Use Rs or ₹. Never show raw JSON.",
+    "Use Rs. Never show raw JSON.",
+    "Do NOT use **, *, #, __, markdown. Use plain",
+    "text only. Use - for bullets and 1. for numbers.",
   ];
   if (facts) {
     lines.push(`FACTS: ${JSON.stringify(facts)}`);
@@ -275,7 +290,10 @@ export async function runAgent(
         curMonth,
         state
       );
-      return { answer, toolsUsed: state.toolsUsed };
+      return {
+        answer: formatAnswer(answer),
+        toolsUsed: state.toolsUsed,
+      };
     }
 
     const fast = fastIntent(message);
@@ -334,7 +352,7 @@ export async function runAgent(
 
     if (!res?.content) {
       return {
-        answer: tplFallback,
+        answer: formatAnswer(tplFallback),
         toolsUsed: state.toolsUsed,
       };
     }
@@ -342,7 +360,7 @@ export async function runAgent(
     const reply = classifyReply(res);
     if (reply.type !== "NORMAL_ANSWER") {
       return {
-        answer: tplFallback,
+        answer: formatAnswer(tplFallback),
         toolsUsed: state.toolsUsed,
       };
     }

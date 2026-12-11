@@ -26,6 +26,22 @@ function normMoney(txt) {
 }
 
 /**
+ * Strip markdown symbols while keeping - and 1. lists.
+ */
+export function stripMarkdown(text) {
+  return String(text || "")
+    .replace(/^\s*#{1,6}\s+/gm, "")
+    .replace(/^\s*>\s?/gm, "")
+    .replace(/^\s*\*\s+/gm, "- ")
+    .replace(/\*\*/g, "")
+    .replace(/__/g, "")
+    .replace(/\*/g, "")
+    .replace(/`/g, "")
+    .replace(/[ \t]+\n/g, "\n")
+    .trim();
+}
+
+/**
  * Clean LLM/template output to uniform English format.
  */
 export function formatAnswer(ans) {
@@ -34,6 +50,7 @@ export function formatAnswer(ans) {
     return JSON_FALLBACK;
   }
   txt = txt.replace(FILLER_RE, "").trim();
+  txt = stripMarkdown(txt);
   txt = normMoney(txt);
   if (txt.length > MAX_LEN) {
     return safeCut(txt, MAX_LEN) + MORE_TAIL;

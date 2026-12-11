@@ -67,14 +67,25 @@ export function budgetCategoryTpl(data, fallbackCat) {
   ].join("\n");
 }
 
-export function topCategoriesTpl(items, month) {
-  if (!items.length) {
-    return "No expense transactions found.";
-  }
+export function topCategoriesTpl(
+  items,
+  month,
+  type = "expense"
+) {
   const mLabel = fmtMonth(month);
+  const isInc = type === "income";
+  if (!items.length) {
+    const kind = isInc ? "income" : "expense";
+    return mLabel
+      ? `No ${kind} transactions found for ${mLabel}.`
+      : `No ${kind} transactions found.`;
+  }
+  const title = isInc
+    ? "Top Income Categories"
+    : "Top Categories";
   const head = mLabel
-    ? `Top Categories (${mLabel}):`
-    : "Top Categories:";
+    ? `${title} (${mLabel}):`
+    : `${title}:`;
   const lines = items.map(
     (c, i) => `${i + 1}. ${c.name} - ${fmtRs(c.total)}`
   );
