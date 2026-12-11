@@ -10,7 +10,7 @@ export async function compatChat({
   model,
   messages,
   format = undefined,
-  timeoutMs = 15000,
+  timeoutMs = 5000,
 }) {
   if (!apiKey || !model) {
     return { ok: false, retryable: true, reason: "no_cfg" };
@@ -49,7 +49,11 @@ export async function compatChat({
     const data = await res.json();
     const msg = data?.choices?.[0]?.message;
     if (!msg?.content) {
-      return { ok: false, retryable: true, reason: "empty" };
+      return {
+        ok: false,
+        retryable: true,
+        reason: "empty",
+      };
     }
     return {
       ok: true,
@@ -60,6 +64,10 @@ export async function compatChat({
     };
   } catch (err) {
     console.error(`[llm:${provider}] fail:`, err.message);
-    return { ok: false, retryable: true, reason: err.message };
+    return {
+      ok: false,
+      retryable: true,
+      reason: err.message,
+    };
   }
 }

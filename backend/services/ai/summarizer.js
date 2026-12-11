@@ -12,7 +12,11 @@ function parseData(result) {
 
 function pickTx(tx) {
   const cat = tx?.category?.name || tx?.category || "Other";
-  const dt = String(tx?.date || "").slice(0, 10);
+  const rawDt =
+    tx?.date instanceof Date
+      ? tx.date.toISOString()
+      : String(tx?.date || "");
+  const dt = rawDt.slice(0, 10);
   const rawNote = tx?.note || tx?.title || "";
   return {
     date: dt,

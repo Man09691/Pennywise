@@ -9,7 +9,6 @@ import transactionRoutes from "./routes/transactionRoutes.js";
 import budgetRoutes from "./routes/budgetRoutes.js";
 import dashboardRoutes from "./routes/dashboardRoutes.js";
 import assistantRoutes from "./routes/assistantRoutes.js";
-import { connectMcp } from "./services/mcp/mcpClient.js";
 
 
 dotenv.config();
@@ -68,7 +67,11 @@ const PORT = process.env.PORT || 5000;
 
 app.listen(PORT, () => {
   console.log(`Server running on http://localhost:${PORT}`);
-  connectMcp().catch((e) => {
-    console.error("MCP prewarm fail:", e.message);
-  });
+  if (process.env.USE_LOCAL_MCP === "true") {
+    import("./services/mcp/mcpClient.js")
+      .then((m) => m.connectMcp())
+      .catch((e) => {
+        console.error("MCP prewarm fail:", e.message);
+      });
+  }
 });

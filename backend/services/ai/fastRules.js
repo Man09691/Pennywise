@@ -80,7 +80,9 @@ export function fastRules(msg) {
     return { plan: "getTransactions", limit };
   }
   if (RE_MONTHLY.test(txt)) return { plan: "getMonthly" };
-  if (RE_GENERAL_BAL.test(txt)) return null;
+  if (RE_GENERAL_BAL.test(txt)) {
+    return { plan: "getDefinition", term: txt };
+  }
   if (RE_SUMMARY.test(txt)) return { plan: "getSummary" };
   const cm = txt.match(RE_CAT_PE);
   if (cm) {

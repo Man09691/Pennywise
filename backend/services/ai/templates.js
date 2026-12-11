@@ -78,6 +78,23 @@ export function categoryTotalTpl(cat, total, month) {
   return `Spending on ${name} (${month}): ${fmtRs(total)}`;
 }
 
+export function definitionTpl(term) {
+  const t = String(term || "").toLowerCase();
+  if (t.includes("sheet")) {
+    return (
+      "A balance sheet is a financial statement " +
+      "showing assets, liabilities, and equity at a " +
+      "point in time. Ask 'what is my balance' for " +
+      "your live account balance."
+    );
+  }
+  return (
+    "That is a general finance term. Ask 'what is " +
+    "my balance' or 'monthly expense' to see your " +
+    "Pennywise stats."
+  );
+}
+
 export function fallbackTpl(facts, month) {
   if (facts?.summary) {
     return monthlyTpl(facts.summary, month);
@@ -86,8 +103,8 @@ export function fallbackTpl(facts, month) {
     return topCategoriesTpl(facts.topCategories);
   }
   return (
-    "Pennywise AI local model is unavailable right " +
-    "now. Ask for top categories, monthly expense, " +
-    "balance, or recent transactions for instant stats."
+    "Pennywise AI is unavailable right now. Ask for " +
+    "top categories, monthly expense, balance, or " +
+    "recent transactions for instant stats."
   );
 }

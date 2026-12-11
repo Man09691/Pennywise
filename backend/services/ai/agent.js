@@ -1,12 +1,11 @@
 import { chat } from "../llm/index.js";
 import {
-  connectMcp,
-  listMcpTools,
-  callMcpTool,
-} from "../mcp/mcpClient.js";
+  callDirectTool,
+  TOOL_SCHEMAS,
+} from "../mcpTools.js";
 import { classifyReply } from "./replyClassifier.js";
 import { validateToolCall } from "./validator.js";
-import { decideIntent, INTENT } from "./intentRouter.js";
+import { INTENT } from "./intentRouter.js";
 import { fastIntent } from "./fastIntent.js";
 import { fastRules } from "./fastRules.js";
 import { shrinkResult } from "./summarizer.js";
@@ -20,6 +19,7 @@ import {
   monthlyTpl,
   summaryTpl,
   categoryTotalTpl,
+  definitionTpl,
   fallbackTpl,
 } from "./templates.js";
 
@@ -75,10 +75,18 @@ async function execMcp(name, rawArgs, state) {
     return cached;
   }
 
-  await connectMcp();
-  if (!state.mcpTools.length) {
-    state.mcpTools = await listMcpTools();
+  const useLocalMcp = process.env.USE_LOCAL_MCP === "true";
+  let mcpCli = null;
+  if (useLocalMcp) {
+    mcpCli = await import("../mcp/mcpClient.js");
+    await mcpCli.connectMcp();
+    if (!state.mcpTools.length) {
+      state.mcpTools = await mcpCli.listMcpTools();
+    }
+  } else if (!state.mcpTools.length) {
+    state.mcpTools = TOOL_SCHEMAS;
   }
+
   const check = validateToolCall(
     { function: { name, arguments: args } },
     state.mcpTools
@@ -87,12 +95,15 @@ async function execMcp(name, rawArgs, state) {
     return { isError: true, error: check.error };
   }
 
-  const lbl = `mcp_${name}`;
+  const lbl = `tool_${name}`;
   console.time(lbl);
-  const p = callMcpTool(name, check.arguments, {
-    userId: state.userId,
-    token: state.token,
-  })
+  const run = useLocalMcp
+    ? mcpCli.callMcpTool(name, check.arguments, {
+        userId: state.userId,
+        token: state.token,
+      })
+    : callDirectTool(name, check.arguments, state.userId);
+  const p = run
     .then((out) => {
       writeCache(cKey, out);
       return out;
@@ -165,6 +176,9 @@ async function runFastPlan(plan, curMonth, state) {
       );
       const data = parseMcp(res);
       return summaryTpl(data?.summary, curMonth);
+    }
+    if (plan.plan === "getDefinition") {
+      return definitionTpl(plan.term);
     }
     if (plan.plan === "getCategoryTotal") {
       const res = await execMcp(
@@ -255,13 +269,11 @@ export async function runAgent(
     }
 
     const fast = fastIntent(message);
-    const intentRes = fast
-      ? { intent: fast }
-      : await decideIntent(message);
+    const intent = fast || INTENT.GENERAL;
     console.timeEnd("intent");
-    console.log("Intent:", intentRes.intent);
+    console.log("Intent:", intent);
 
-    const isPenny = intentRes.intent === INTENT.PENNYWISE;
+    const isPenny = intent === INTENT.PENNYWISE;
     let facts = null;
 
     if (isPenny) {
@@ -306,7 +318,7 @@ export async function runAgent(
     const res = await chat({
       label: "answer",
       messages,
-      timeoutMs: 15000,
+      timeoutMs: 8000,
     });
     console.timeEnd("llm_answer");
 

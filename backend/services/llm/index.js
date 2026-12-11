@@ -5,6 +5,8 @@ const GROQ_BASE = "https://api.groq.com/openai/v1";
 const GEMINI_BASE =
   "https://generativelanguage.googleapis.com/v1beta/openai";
 const DAILY_LIMIT = 300;
+const PER_PROVIDER_MS = 5000;
+const TOTAL_MAX_MS = 8000;
 
 let dayStamp = "";
 let dayCalls = 0;
@@ -20,21 +22,27 @@ function withinDailyCap() {
   return true;
 }
 
+function canUseOllama() {
+  return (
+    process.env.NODE_ENV === "development" &&
+    process.env.OLLAMA_ENABLED === "true"
+  );
+}
+
 function getOrder() {
-  const def =
-    process.env.NODE_ENV === "production"
-      ? "groq,gemini"
-      : "ollama";
+  const def = canUseOllama()
+    ? "groq,gemini,ollama"
+    : "groq,gemini";
   const raw = process.env.LLM_ORDER || def;
   return raw
     .split(",")
     .map((s) => s.trim().toLowerCase())
-    .filter(Boolean);
+    .filter((n) => n && (n !== "ollama" || canUseOllama()));
 }
 
-async function callOne(name, opts) {
+async function callOne(name, opts, timeoutMs) {
   if (name === "ollama") {
-    const msg = await ollamaChat(opts);
+    const msg = await ollamaChat({ ...opts, timeoutMs });
     return msg
       ? { ok: true, message: msg }
       : { ok: false, retryable: true };
@@ -46,6 +54,7 @@ async function callOne(name, opts) {
       apiKey: process.env.GROQ_API_KEY,
       model: process.env.GROQ_MODEL,
       ...opts,
+      timeoutMs,
     });
   }
   if (name === "gemini") {
@@ -55,13 +64,14 @@ async function callOne(name, opts) {
       apiKey: process.env.GEMINI_API_KEY,
       model: process.env.GEMINI_MODEL,
       ...opts,
+      timeoutMs,
     });
   }
   return { ok: false, retryable: true };
 }
 
 /**
- * Call configured LLM providers in LLM_ORDER fallback chain.
+ * Call LLM providers in order within 5s/8s timeouts.
  */
 export async function chat(opts) {
   if (!withinDailyCap()) {
@@ -69,8 +79,12 @@ export async function chat(opts) {
     return null;
   }
 
+  const deadline = Date.now() + TOTAL_MAX_MS;
   for (const name of getOrder()) {
-    const res = await callOne(name, opts);
+    const rem = deadline - Date.now();
+    if (rem <= 100) break;
+    const ms = Math.min(PER_PROVIDER_MS, rem);
+    const res = await callOne(name, opts, ms);
     if (res.ok) return res.message;
     if (!res.retryable) break;
   }
