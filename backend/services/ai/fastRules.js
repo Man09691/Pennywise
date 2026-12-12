@@ -43,13 +43,51 @@ const RE_TX_ONE = /\b(?:last|recent)\s+transaction\b/i;
 const RE_TX_MANY = /\b(?:last|recent)\s+transactions\b/i;
 const RE_TX_PLAIN = /\bshow\s+my\s+transactions?\b/i;
 const RE_MONTHLY = new RegExp(
-  "\\b(?:is\\s+mahine\\s+kitna\\s+kharcha|" +
-    "monthly\\s+expense|this\\s+month\\s+expense)\\b",
+  "\\b(?:total\\s+(?:spent|spend|expense|spending|" +
+    "income|earned|earnings)|monthly\\s+expense|" +
+    "this\\s+month\\s+expense|" +
+    "is\\s+mahine\\s+kitna\\s+kharcha)\\b",
   "i"
 );
 const RE_SUMMARY = new RegExp(
   "\\b(?:balance\\s+kitna\\s+hai|" +
     "what\\s+is\\s+my\\s+balance|my\\s+balance)\\b",
+  "i"
+);
+const RE_COMPARE = new RegExp(
+  "\\b(?:compar(?:e|ison)\\b.*\\bmonth|" +
+    "last\\s+(?:two|2)\\s+months)\\b",
+  "i"
+);
+const BUDGET_WORD = /\bbudgets?\b/i;
+const STATUS_WORD = new RegExp(
+  "\\b(?:over|under|within|exceed|left|remaining|" +
+    "status|cross|on\\s+track)\\b",
+  "i"
+);
+const RE_BAD_CAT = new Set([
+  "budget",
+  "budgets",
+  "status",
+  "my",
+  "this",
+  "all",
+  "track",
+  "limit",
+  "month",
+]);
+const RE_MONTH_STRIP = new RegExp(
+  "(?:\\b(?:in|for|of|at|on)\\s+)?\\b(?:" +
+    "this\\s+month|last\\s+month|" +
+    "january|jan|february|feb|march|mar|april|apr|" +
+    "may|june|jun|july|jul|august|aug|september|" +
+    "sept|sep|october|oct|november|nov|december|" +
+    "dec|20\\d{2})\\b",
+  "gi"
+);
+const RE_STATUS_CAT = new RegExp(
+  "\\b(?:on|for|of|in)\\s+(?:(?:the|a|an)\\s+)?" +
+    "([a-z0-9_-]+(?:\\s+[a-z0-9_-]+){0,2})\\b",
   "i"
 );
 const RE_GENERAL_BAL = new RegExp(
@@ -91,8 +129,8 @@ export function parseType(txt) {
 export function parseMonthName(txt) {
   const s = String(txt || "");
   const ym = s.match(/\b(20\d{2})\b/);
-  const now = new Date();
-  const year = ym ? Number(ym[1]) : now.getUTCFullYear();
+  const ist = new Date(Date.now() + 330 * 60 * 1000);
+  const year = ym ? Number(ym[1]) : ist.getUTCFullYear();
 
   for (const [mm, full, aliases] of MONTHS) {
     const alt = aliases.join("|");
@@ -101,19 +139,36 @@ export function parseMonthName(txt) {
       return {
         matched: true,
         month: `${year}-${mm}`,
+        monthNum: Number(mm),
+        year,
         label: `${full} ${year}`,
       };
     }
   }
 
-  const curNum = now.getUTCMonth() + 1;
+  const curNum = ist.getUTCMonth() + 1;
   const curPad = String(curNum).padStart(2, "0");
   const curFull = MONTHS[curNum - 1][1];
   return {
     matched: false,
     month: `${year}-${curPad}`,
+    monthNum: curNum,
+    year,
     label: `${curFull} ${year}`,
   };
+}
+
+export function parseCategory(txt) {
+  const clean = String(txt || "")
+    .replace(RE_MONTH_STRIP, " ")
+    .replace(/[?!.,]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const m = clean.match(RE_STATUS_CAT);
+  if (!m) return undefined;
+  const cat = stripArt(m[1]);
+  if (!cat || RE_BAD_CAT.has(cat)) return undefined;
+  return cat;
 }
 
 function clampLimit(n) {
@@ -161,6 +216,9 @@ export function fastRules(msg) {
   if (!txt) return null;
 
   if (RE_GREET.test(txt)) return { plan: "greeting" };
+  if (RE_COMPARE.test(txt)) {
+    return { plan: "compareMonths" };
+  }
 
   const mInfo = parseMonthName(txt);
   const txType = parseType(txt);
@@ -181,6 +239,16 @@ export function fastRules(msg) {
   const limit = matchTxLimit(txt);
   if (limit !== null) {
     return { plan: "getTransactions", limit };
+  }
+  if (BUDGET_WORD.test(txt) && STATUS_WORD.test(txt)) {
+    return {
+      plan: "getBudgetStatus",
+      tool: "getBudgetStatus",
+      year: mInfo.year,
+      month: mInfo.monthNum,
+      monthStr: mInfo.month,
+      category: parseCategory(txt),
+    };
   }
   const bCat = RE_BUDGET_CAT(txt);
   if (bCat) {

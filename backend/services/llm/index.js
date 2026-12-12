@@ -31,11 +31,11 @@ function canUseOllama() {
   );
 }
 
-function getOrder() {
+function getOrder(customOrder) {
   const def = canUseOllama()
     ? "groq,gemini,ollama"
     : "groq,gemini";
-  const raw = process.env.LLM_ORDER || def;
+  const raw = customOrder || process.env.LLM_ORDER || def;
   return raw
     .split(",")
     .map((s) => s.trim().toLowerCase())
@@ -82,7 +82,7 @@ export async function chat(opts) {
   }
 
   const deadline = Date.now() + TOTAL_MAX_MS;
-  for (const name of getOrder()) {
+  for (const name of getOrder(opts?.order)) {
     const rem = deadline - Date.now();
     if (rem <= 100) break;
     const ms = Math.min(PER_PROVIDER_MS, rem);

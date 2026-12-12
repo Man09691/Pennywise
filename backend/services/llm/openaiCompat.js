@@ -8,6 +8,8 @@ export async function compatChat({
   model,
   messages,
   format = undefined,
+  temperature = 0.2,
+  maxTokens = 300,
   timeoutMs = 5000,
 }) {
   const key = String(apiKey || "").trim();
@@ -18,8 +20,8 @@ export async function compatChat({
   const body = {
     model,
     messages,
-    temperature: 0.2,
-    max_tokens: 300,
+    temperature,
+    max_tokens: maxTokens,
   };
   if (format) {
     body.response_format = { type: "json_object" };

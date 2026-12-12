@@ -3,23 +3,45 @@ import Transaction from "../models/Transaction.js";
 import Category from "../models/Category.js";
 import Budget from "../models/Budget.js";
 
-function parseMonth(raw) {
+const IST_MS = 330 * 60 * 1000;
+
+function parseMonth(raw, yearArg) {
+  const yn = Number(yearArg);
+  const mn = Number(raw);
+  if (
+    Number.isInteger(yn) &&
+    Number.isInteger(mn) &&
+    mn >= 1 &&
+    mn <= 12
+  ) {
+    const p = String(mn).padStart(2, "0");
+    return { year: yn, month: mn, monthStr: `${yn}-${p}` };
+  }
   const m = String(raw || "").trim();
   if (/^\d{4}-(0[1-9]|1[0-2])$/.test(m)) {
     const [y, num] = m.split("-").map(Number);
     return { year: y, month: num, monthStr: m };
   }
-  const now = new Date();
-  const y = now.getUTCFullYear();
-  const num = now.getUTCMonth() + 1;
+  const ist = new Date(Date.now() + IST_MS);
+  const y = ist.getUTCFullYear();
+  const num = ist.getUTCMonth() + 1;
   const pad = String(num).padStart(2, "0");
   return { year: y, month: num, monthStr: `${y}-${pad}` };
 }
 
 function monthRange(year, month) {
-  const start = new Date(Date.UTC(year, month - 1, 1));
-  const end = new Date(Date.UTC(year, month, 1));
-  return { start, end };
+  const s = Date.UTC(year, month - 1, 1) - IST_MS;
+  const e = Date.UTC(year, month, 1) - IST_MS;
+  return { start: new Date(s), end: new Date(e) };
+}
+
+export function baseMatch(userId, year, month) {
+  const { start, end } = monthRange(year, month);
+  return {
+    user: new mongoose.Types.ObjectId(userId),
+    isDeleted: { $ne: true },
+    date: { $gte: start, $lt: end },
+  };
 }
 
 function cleanCatName(raw) {
@@ -79,7 +101,16 @@ export async function get_categories(_args, userId) {
 export async function get_transactions(args = {}, userId) {
   const { from, to, category, type, limit, skip, page } =
     args;
-  const query = { user: userId, isDeleted: false };
+  const query = args?.month
+    ? baseMatch(
+        userId,
+        parseMonth(args.month, args.year).year,
+        parseMonth(args.month, args.year).month
+      )
+    : {
+        user: new mongoose.Types.ObjectId(userId),
+        isDeleted: { $ne: true },
+      };
 
   if (from || to) {
     query.date = {};
@@ -136,27 +167,39 @@ export async function get_transactions(args = {}, userId) {
 }
 
 export async function get_monthly_summary(args, userId) {
-  const { year, month, monthStr } = parseMonth(args?.month);
-  const { start, end } = monthRange(year, month);
-  const rows = await Transaction.find({
-    user: userId,
-    isDeleted: false,
-    date: { $gte: start, $lt: end },
-  }).lean();
+  const { year, month, monthStr } = parseMonth(
+    args?.month,
+    args?.year
+  );
+  const match = baseMatch(userId, year, month);
+  const agg = await Transaction.aggregate([
+    { $match: match },
+    {
+      $group: {
+        _id: "$type",
+        total: { $sum: "$amount" },
+        count: { $sum: 1 },
+      },
+    },
+  ]);
 
   let totalIncome = 0;
   let totalExpense = 0;
-  for (const tx of rows) {
-    if (tx.type === "income") totalIncome += tx.amount;
-    if (tx.type === "expense") totalExpense += tx.amount;
+  let count = 0;
+  for (const g of agg) {
+    count += g.count || 0;
+    if (g._id === "income") totalIncome = g.total || 0;
+    if (g._id === "expense") totalExpense = g.total || 0;
   }
   return {
-    found: rows.length > 0,
+    found: count > 0,
     month: monthStr,
+    count,
     summary: {
       totalIncome,
       totalExpense,
       balance: totalIncome - totalExpense,
+      count,
     },
   };
 }
@@ -165,16 +208,17 @@ export async function get_spending_by_category(
   args = {},
   userId
 ) {
-  const { year, month, monthStr } = parseMonth(args?.month);
-  const { start, end } = monthRange(year, month);
+  const { year, month, monthStr } = parseMonth(
+    args?.month,
+    args?.year
+  );
   const txType =
     args?.type === "income" ? "income" : "expense";
-  const rows = await Transaction.find({
-    user: userId,
+  const match = {
+    ...baseMatch(userId, year, month),
     type: txType,
-    isDeleted: false,
-    date: { $gte: start, $lt: end },
-  })
+  };
+  const rows = await Transaction.find(match)
     .populate("category", "name")
     .lean();
 
@@ -194,25 +238,79 @@ export async function get_spending_by_category(
   };
 }
 
-async function calcSpent(uid, catId, start, end) {
+async function calcSpent(uid, catId, year, month) {
+  const match = {
+    ...baseMatch(uid, year, month),
+    category: catId,
+    type: "expense",
+  };
   const agg = await Transaction.aggregate([
-    {
-      $match: {
-        user: new mongoose.Types.ObjectId(uid),
-        category: catId,
-        type: "expense",
-        isDeleted: false,
-        date: { $gte: start, $lt: end },
-      },
-    },
+    { $match: match },
     { $group: { _id: null, total: { $sum: "$amount" } } },
   ]);
   return agg[0]?.total || 0;
 }
 
+export async function getBudgetStatus(args = {}, userId) {
+  const uid = new mongoose.Types.ObjectId(userId);
+  const parsed = parseMonth(args?.month, args?.year);
+  const { year, month } = parsed;
+  const match = {
+    ...baseMatch(uid, year, month),
+    type: "expense",
+  };
+
+  let catDoc = null;
+  if (args?.category) {
+    catDoc = await resolveCategory(args.category, uid);
+    if (!catDoc) return { year, month, rows: [] };
+    match.category = catDoc._id;
+  }
+
+  const spentAgg = await Transaction.aggregate([
+    { $match: match },
+    {
+      $group: {
+        _id: "$category",
+        spent: { $sum: "$amount" },
+      },
+    },
+  ]);
+  const spentMap = new Map(
+    spentAgg.map((r) => [String(r._id), r.spent || 0])
+  );
+
+  const bQuery = {
+    user: uid,
+    month,
+    year,
+    isDeleted: { $ne: true },
+  };
+  if (catDoc) bQuery.category = catDoc._id;
+  const budgets = await Budget.find(bQuery)
+    .populate("category", "name")
+    .lean();
+
+  const rows = budgets.map((b) => {
+    const cid = String(b.category?._id || b.category);
+    const name = b.category?.name || "Other";
+    const limit = Number(b.amount) || 0;
+    const spent = spentMap.get(cid) || 0;
+    return {
+      category: name,
+      limit,
+      spent,
+      over: spent > limit,
+    };
+  });
+  return { year, month, rows };
+}
+
 export async function get_budget_status(args = {}, userId) {
-  const { year, month, monthStr } = parseMonth(args?.month);
-  const { start, end } = monthRange(year, month);
+  const { year, month, monthStr } = parseMonth(
+    args?.month,
+    args?.year
+  );
 
   if (args?.category) {
     const cat = await resolveCategory(
@@ -233,7 +331,7 @@ export async function get_budget_status(args = {}, userId) {
       category: cat._id,
       month,
       year,
-      isDeleted: false,
+      isDeleted: { $ne: true },
     }).lean();
     if (!b) {
       return {
@@ -246,8 +344,8 @@ export async function get_budget_status(args = {}, userId) {
     const spent = await calcSpent(
       userId,
       cat._id,
-      start,
-      end
+      year,
+      month
     );
     return {
       found: true,
@@ -263,7 +361,7 @@ export async function get_budget_status(args = {}, userId) {
     user: userId,
     month,
     year,
-    isDeleted: false,
+    isDeleted: { $ne: true },
   })
     .populate("category", "name type")
     .lean();
@@ -273,8 +371,8 @@ export async function get_budget_status(args = {}, userId) {
     const spent = await calcSpent(
       userId,
       b.category._id,
-      start,
-      end
+      year,
+      month
     );
     const pct = b.amount > 0 ? (spent / b.amount) * 100 : 0;
     summary.push({
@@ -347,6 +445,17 @@ export const TOOL_SCHEMAS = [
     inputSchema: { type: "object", properties: {} },
   },
   {
+    name: "getBudgetStatus",
+    inputSchema: {
+      type: "object",
+      properties: {
+        year: { type: "integer" },
+        month: { type: "integer", minimum: 1, maximum: 12 },
+        category: { type: "string" },
+      },
+    },
+  },
+  {
     name: "get_budget_status",
     inputSchema: {
       type: "object",
@@ -383,6 +492,7 @@ const FNS = {
   get_monthly_summary,
   get_spending_by_category,
   get_categories,
+  getBudgetStatus,
   get_budget_status,
   get_category_budget,
   get_balance,

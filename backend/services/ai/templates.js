@@ -67,6 +67,45 @@ export function budgetCategoryTpl(data, fallbackCat) {
   ].join("\n");
 }
 
+export function budgetStatusTpl(data) {
+  const rows = data?.rows || [];
+  if (!rows.length) {
+    return "No budget is set for this month.";
+  }
+  const over = rows.filter((r) => r.over).length;
+  const unit = over === 1 ? "category" : "categories";
+  const head = over > 0
+    ? `Yes. Over budget in ${over} ${unit}.`
+    : "No. You are within all budgets.";
+  const lines = rows.map(
+    (r) =>
+      `${capWord(r.category)}: ${fmtRs(r.spent)} ` +
+      `of ${fmtRs(r.limit)}`
+  );
+  return [head, ...lines].join("\n");
+}
+
+function fmtMonthRow(data) {
+  const m = fmtMonth(data?.month);
+  const s = data?.summary || {};
+  const cnt = data?.count ?? s.count ?? 0;
+  return (
+    `- ${m}: Income ${fmtRs(s.totalIncome)}, ` +
+    `Expense ${fmtRs(s.totalExpense)}, ` +
+    `Balance ${fmtRs(s.balance)} (${cnt} tx)`
+  );
+}
+
+export function compareMonthsTpl(prevData, curData) {
+  const pM = fmtMonth(prevData?.month);
+  const cM = fmtMonth(curData?.month);
+  return [
+    `Comparison (${pM} vs ${cM}):`,
+    fmtMonthRow(prevData),
+    fmtMonthRow(curData),
+  ].join("\n");
+}
+
 export function topCategoriesTpl(
   items,
   month,
