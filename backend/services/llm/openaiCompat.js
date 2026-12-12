@@ -40,16 +40,15 @@ export async function compatChat({
     });
 
     if (!res.ok) {
-      const errTxt = (await res.text()).slice(0, 140);
+      const rawErr = (await res.text()).slice(0, 140);
+      const clean = rawErr.replaceAll(key, "****");
       console.error(
         `[llm:${provider}] HTTP ${res.status}:`,
-        errTxt
+        clean
       );
-      return {
-        ok: false,
-        retryable: true,
-        status: res.status,
-      };
+      const err = new Error(`HTTP ${res.status}`);
+      err.status = res.status;
+      throw err;
     }
 
     const data = await res.json();
@@ -69,6 +68,7 @@ export async function compatChat({
       },
     };
   } catch (err) {
+    if (err?.status) throw err;
     console.error(`[llm:${provider}] fail:`, err.message);
     return {
       ok: false,

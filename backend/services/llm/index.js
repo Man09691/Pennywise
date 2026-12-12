@@ -1,5 +1,10 @@
 import { chat as ollamaChat } from "./ollamaClient.js";
 import { compatChat } from "./openaiCompat.js";
+import {
+  getGroqKeys,
+  getGeminiKeys,
+  tryWithRotation,
+} from "../keyPool.js";
 
 const GROQ_BASE = "https://api.groq.com/openai/v1";
 const GEMINI_BASE =
@@ -42,6 +47,38 @@ function getOrder(customOrder) {
     .filter((n) => n && (n !== "ollama" || canUseOllama()));
 }
 
+async function callPool(
+  provider,
+  label,
+  baseUrl,
+  keys,
+  model,
+  opts,
+  timeoutMs
+) {
+  try {
+    return await tryWithRotation(
+      keys,
+      (apiKey) =>
+        compatChat({
+          provider,
+          baseUrl,
+          apiKey,
+          model,
+          ...opts,
+          timeoutMs,
+        }),
+      label
+    );
+  } catch (err) {
+    return {
+      ok: false,
+      retryable: true,
+      reason: err.message,
+    };
+  }
+}
+
 async function callOne(name, opts, timeoutMs) {
   if (name === "ollama") {
     const msg = await ollamaChat({ ...opts, timeoutMs });
@@ -50,24 +87,26 @@ async function callOne(name, opts, timeoutMs) {
       : { ok: false, retryable: true };
   }
   if (name === "groq") {
-    return compatChat({
-      provider: "groq",
-      baseUrl: GROQ_BASE,
-      apiKey: process.env.GROQ_API_KEY,
-      model: process.env.GROQ_MODEL || DEF_GROQ_MODEL,
-      ...opts,
-      timeoutMs,
-    });
+    return callPool(
+      "groq",
+      "Groq",
+      GROQ_BASE,
+      getGroqKeys(),
+      process.env.GROQ_MODEL || DEF_GROQ_MODEL,
+      opts,
+      timeoutMs
+    );
   }
   if (name === "gemini") {
-    return compatChat({
-      provider: "gemini",
-      baseUrl: GEMINI_BASE,
-      apiKey: process.env.GEMINI_API_KEY,
-      model: process.env.GEMINI_MODEL || DEF_GEMINI_MODEL,
-      ...opts,
-      timeoutMs,
-    });
+    return callPool(
+      "gemini",
+      "Gemini",
+      GEMINI_BASE,
+      getGeminiKeys(),
+      process.env.GEMINI_MODEL || DEF_GEMINI_MODEL,
+      opts,
+      timeoutMs
+    );
   }
   return { ok: false, retryable: true };
 }
