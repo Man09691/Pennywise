@@ -158,6 +158,11 @@ export function lastTransactionsTpl(
 
 export const transactionsTpl = lastTransactionsTpl;
 
+export function spendThisMonthTpl(sum) {
+  const amt = fmtRs(sum?.totalExpense);
+  return `You spent ${amt} this month.`;
+}
+
 export function monthlyTpl(sum, month) {
   const mLabel = fmtMonth(month);
   return [

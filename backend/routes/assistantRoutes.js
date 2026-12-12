@@ -27,7 +27,11 @@ function rateLimitChat(req, res, next) {
 
 router.post("/", protect, rateLimitChat, async (req, res) => {
     try {
-        const { message, history = [] } = req.body;
+        const {
+            message,
+            history = [],
+            userName = "",
+        } = req.body;
 
         if (
             !message ||
@@ -61,10 +65,16 @@ router.post("/", protect, rateLimitChat, async (req, res) => {
             }))
             .filter((item) => item.content);
 
+        const cleanUserName =
+            typeof userName === "string"
+                ? userName.trim().slice(0, 30)
+                : "";
+
         const result = await runAgent(message.trim(), {
             userId: req.user?.id || req.userId,
             token: req.headers.authorization,
             history: cleanedHistory,
+            userName: cleanUserName,
         });
 
         return res.json({

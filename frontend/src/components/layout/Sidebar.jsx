@@ -6,35 +6,51 @@ import {
   Tags,
   User,
   LogOut,
+  X,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
-function Sidebar() {
+function Sidebar({ isOpen = false, onClose = () => {} }) {
   const navigate = useNavigate();
   function handleLogout() {
+    onClose();
     localStorage.removeItem("token");
+    localStorage.removeItem("user");
     navigate("/login", { replace: true });
   }
   return (
-    <aside className="sidebar">
+    <aside className={`sidebar${isOpen ? " open" : ""}`}>
       {/* Brand */}
       <div className="sidebar-brand">
-        <div className="brand-logo">
-          <img
-            src="/favicon.svg"
-            alt="Rs"
-            width="28"
-            height="28"
-          />
+        <div className="brand-left">
+          <div className="brand-logo">
+            <img
+              src="/favicon.svg"
+              alt="Rs"
+              width="28"
+              height="28"
+            />
+          </div>
+
+          <span>Pennywise</span>
         </div>
 
-        <span>Pennywise</span>
+        <button
+          type="button"
+          className="sidebar-close-btn"
+          aria-label="Close menu"
+          onClick={onClose}
+        >
+          <X size={20} />
+        </button>
       </div>
 
       {/* Navigation */}
       <nav className="sidebar-nav">
         <NavLink
           to="/dashboard"
+          title="Dashboard"
+          onClick={onClose}
           className={({ isActive }) =>
             isActive ? "nav-item active" : "nav-item"
           }
@@ -45,6 +61,8 @@ function Sidebar() {
 
         <NavLink
           to="/transactions"
+          title="Transactions"
+          onClick={onClose}
           className={({ isActive }) =>
             isActive ? "nav-item active" : "nav-item"
           }
@@ -55,6 +73,8 @@ function Sidebar() {
 
         <NavLink
           to="/budgets"
+          title="Budgets"
+          onClick={onClose}
           className={({ isActive }) =>
             isActive ? "nav-item active" : "nav-item"
           }
@@ -65,6 +85,8 @@ function Sidebar() {
 
         <NavLink
           to="/categories"
+          title="Categories"
+          onClick={onClose}
           className={({ isActive }) =>
             isActive ? "nav-item active" : "nav-item"
           }
@@ -75,6 +97,8 @@ function Sidebar() {
 
         <NavLink
           to="/profile"
+          title="Profile"
+          onClick={onClose}
           className={({ isActive }) =>
             isActive ? "nav-item active" : "nav-item"
           }
@@ -85,8 +109,14 @@ function Sidebar() {
       </nav>
 
       {/* Logout */}
-      <button type="button" className="logout-button" onClick={handleLogout}>
-        Logout
+      <button
+        type="button"
+        title="Logout"
+        className="logout-button"
+        onClick={handleLogout}
+      >
+        <LogOut size={20} />
+        <span className="logout-label">Logout</span>
       </button>
     </aside>
   );

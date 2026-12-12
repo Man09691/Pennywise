@@ -129,7 +129,83 @@ router.post("/login", loginLimit, async (req, res) => {
 });
 
 router.get("/me", protect, async (req, res) => {
-    res.status(200).json({ success: true, message: "You are authorized.", userId: req.userId });
+    try {
+        const user = await User.findById(req.userId)
+            .select("name email createdAt")
+            .lean();
+        if (!user) {
+            return res.status(404).json({
+                success: false,
+                message: "User not found",
+            });
+        }
+        return res.status(200).json({
+            success: true,
+            message: "You are authorized.",
+            userId: req.userId,
+            name: user.name,
+            email: user.email,
+            createdAt: user.createdAt,
+            user: {
+                _id: user._id,
+                name: user.name,
+                email: user.email,
+                createdAt: user.createdAt,
+            },
+        });
+    } catch (error) {
+        return res.status(500).json({
+            success: false,
+            message: error.message,
+        });
+    }
+});
+
+router.put(["/me", "/profile"], protect, async (req, res) => {
+    try {
+        const name = String(req.body?.name || "").trim();
+        if (!name) {
+            return res.status(400).json({
+                success: false,
+                message: "Name is required",
+            });
+        }
+        if (name.length > 30) {
+            return res.status(400).json({
+                success: false,
+                message: "Name must be at most 30 characters",
+            });
+        }
+        const user = await User.findByIdAndUpdate(
+            req.userId,
+            { name },
+            { new: true }
+        )
+            .select("name email createdAt")
+            .lean();
+        if (!user) {
+            return res.status(404).json({
+                success: false,
+                message: "User not found",
+            });
+        }
+        return res.status(200).json({
+            success: true,
+            message: "Name updated successfully",
+            name: user.name,
+            user: {
+                _id: user._id,
+                name: user.name,
+                email: user.email,
+                createdAt: user.createdAt,
+            },
+        });
+    } catch (error) {
+        return res.status(500).json({
+            success: false,
+            message: error.message,
+        });
+    }
 });
 
 router.put("/change-password", protect, async (req, res) => {

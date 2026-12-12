@@ -42,6 +42,13 @@ const RE_TX_WORD2 = new RegExp(
 const RE_TX_ONE = /\b(?:last|recent)\s+transaction\b/i;
 const RE_TX_MANY = /\b(?:last|recent)\s+transactions\b/i;
 const RE_TX_PLAIN = /\bshow\s+my\s+transactions?\b/i;
+const RE_SPEND_MONTH = new RegExp(
+  "\\b(?:how\\s+much\\s+did\\s+i\\s+spend\\s+" +
+    "this\\s+month|my\\s+spend\\s+this\\s+month|" +
+    "total\\s+spent\\s+this\\s+month|" +
+    "this\\s+month\\s+spend)\\b",
+  "i"
+);
 const RE_MONTHLY = new RegExp(
   "\\b(?:total\\s+(?:spent|spend|expense|spending|" +
     "income|earned|earnings)|monthly\\s+expense|" +
@@ -208,11 +215,19 @@ function matchTxLimit(txt) {
   return null;
 }
 
+function normMsg(msg) {
+  return String(msg || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[?.!]+$/g, "")
+    .trim();
+}
+
 /**
  * Match deterministic fast-path plans with word bounds.
  */
 export function fastRules(msg) {
-  const txt = String(msg || "").trim();
+  const txt = normMsg(msg);
   if (!txt) return null;
 
   if (RE_GREET.test(txt)) return { plan: "greeting" };
@@ -255,6 +270,12 @@ export function fastRules(msg) {
     return {
       plan: "getCategoryBudget",
       category: bCat,
+      month: mInfo.month,
+    };
+  }
+  if (RE_SPEND_MONTH.test(txt)) {
+    return {
+      plan: "getSpendThisMonth",
       month: mInfo.month,
     };
   }

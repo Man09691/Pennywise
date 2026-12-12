@@ -42,6 +42,9 @@ function Auth() {
       const data = await loginUser(loginData.email, loginData.password);
 
       localStorage.setItem("token", data.token);
+      if (data.user) {
+        localStorage.setItem("user", JSON.stringify(data.user));
+      }
 
       // Login successful -> Dashboard
       navigate("/dashboard", { replace: true });
@@ -97,6 +100,9 @@ function Auth() {
       });
 
       localStorage.setItem("token", data.token);
+      if (data.user) {
+        localStorage.setItem("user", JSON.stringify(data.user));
+      }
 
       // Signup successful -> Dashboard
       navigate("/dashboard", { replace: true });
@@ -184,6 +190,17 @@ function Auth() {
                 {loading ? "Signing In..." : "SIGN IN"}
               </button>
             </form>
+
+            <div className="auth-mobile-switch">
+              <span>Don&apos;t have an account?</span>
+              <button
+                type="button"
+                className="auth-switch-link"
+                onClick={() => switchMode("signup")}
+              >
+                Create Account
+              </button>
+            </div>
           </div>
         </div>
 
@@ -248,6 +265,17 @@ function Auth() {
                 {loading ? "Creating..." : "SIGN UP"}
               </button>
             </form>
+
+            <div className="auth-mobile-switch">
+              <span>Already have an account?</span>
+              <button
+                type="button"
+                className="auth-switch-link"
+                onClick={() => switchMode("login")}
+              >
+                Sign In
+              </button>
+            </div>
           </div>
         </div>
 

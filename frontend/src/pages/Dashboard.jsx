@@ -49,6 +49,47 @@ function Dashboard() {
 
   const [deleting, setDeleting] = useState(false);
 
+  const [userName, setUserName] = useState(() => {
+    try {
+      const saved = localStorage.getItem("user");
+      return saved ? JSON.parse(saved)?.name || "" : "";
+    } catch {
+      return "";
+    }
+  });
+
+  useEffect(() => {
+    let active = true;
+    async function loadUserName() {
+      try {
+        const res = await apiRequest("/auth/me");
+        const freshName = res?.name || res?.user?.name || "";
+        if (active && freshName) {
+          setUserName(freshName);
+          if (res?.user) {
+            localStorage.setItem("user", JSON.stringify(res.user));
+          }
+        }
+      } catch {
+        // Keep cached name on transient failure
+      }
+    }
+    loadUserName();
+    function handleUserUpdated() {
+      try {
+        const saved = localStorage.getItem("user");
+        setUserName(saved ? JSON.parse(saved)?.name || "" : "");
+      } catch {
+        // Ignore storage read error
+      }
+    }
+    window.addEventListener("userUpdated", handleUserUpdated);
+    return () => {
+      active = false;
+      window.removeEventListener("userUpdated", handleUserUpdated);
+    };
+  }, []);
+
   // ==================================================
   // Available Years
   // ==================================================
@@ -652,7 +693,9 @@ function Dashboard() {
           <h1>Dashboard</h1>
 
           <p>
-            Here's what's happening with your money.
+            {userName
+              ? `Welcome back, ${userName}! Here's what's happening with your money.`
+              : "Here's what's happening with your money."}
           </p>
 
         </div>

@@ -14,6 +14,7 @@ import {
   topCategoriesTpl,
   transactionsTpl,
   monthlyTpl,
+  spendThisMonthTpl,
   summaryTpl,
   categoryTotalTpl,
   budgetCategoryTpl,
@@ -52,6 +53,7 @@ const RE_IN_SCOPE = new RegExp(
     "kya\\s+hota\\s+hai|" +
     "compar(?:e|ison)|last\\s+(?:two|2)\\s+months|" +
     "joke|main\\s+role|your\\s+role|who\\s+are\\s+you|" +
+    "who\\s+am\\s+i|my\\s+name|mera\\s+naam|" +
     "what\\s+(?:can|do)\\s+you\\s+do)\\b|" +
     "^what(?:'s|\\s+is)\\b",
   "i"
@@ -177,7 +179,7 @@ async function execMcp(name, rawArgs, state) {
   return res;
 }
 
-function sortTop5Cats(catData) {
+function sortTop3Cats(catData) {
   const list = catData?.categories || [];
   return list
     .map((c) => ({
@@ -186,7 +188,7 @@ function sortTop5Cats(catData) {
     }))
     .filter((c) => c.total > 0)
     .sort((a, b) => b.total - a.total)
-    .slice(0, 5);
+    .slice(0, 3);
 }
 
 async function runFastPlan(plan, curMonth, state) {
@@ -203,8 +205,8 @@ async function runFastPlan(plan, curMonth, state) {
         { month: m, type: t },
         state
       );
-      const top5 = sortTop5Cats(parseMcp(res));
-      return topCategoriesTpl(top5, m, t);
+      const top3 = sortTop3Cats(parseMcp(res));
+      return topCategoriesTpl(top3, m, t);
     }
     if (plan.plan === "getTransactions") {
       const res = await execMcp(
@@ -221,6 +223,16 @@ async function runFastPlan(plan, curMonth, state) {
       const rows = shrunk.transactions || [];
       const totalAvail = data?.total ?? rows.length;
       return transactionsTpl(rows, plan.limit, totalAvail);
+    }
+    if (plan.plan === "getSpendThisMonth") {
+      const m = plan.month || curMonth;
+      const res = await execMcp(
+        "get_monthly_summary",
+        { month: m },
+        state
+      );
+      const data = parseMcp(res);
+      return spendThisMonthTpl(data?.summary);
     }
     if (plan.plan === "getMonthly") {
       const m = plan.month || curMonth;
@@ -333,7 +345,8 @@ const CLS_SYS = [
   "Reply with ONE lowercase word only:",
   "joke, definition, or other.",
   "joke = user wants a joke.",
-  "definition = asking what a term means or your role.",
+  "definition = asking what a term means,",
+  "who user is, or your role.",
   "other = everything else.",
 ].join(" ");
 
@@ -360,20 +373,35 @@ async function classifyChatOnly(message) {
   }
 }
 
-function buildChatPrompt(curDate) {
+function buildChatPrompt(curDate, userName) {
+  const cleanName = String(userName || "")
+    .trim()
+    .slice(0, 30);
   const lines = [
     "You are Pennywise AI personal finance assistant.",
     `Today is ${curDate}. Answer in English concisely.`,
+  ];
+  if (cleanName) {
+    lines.push(
+      `User name is ${cleanName}. Use it naturally in`,
+      "Hinglish or English when user asks who am I,",
+      "or budget, or summary. Do not force name in",
+      "every reply."
+    );
+  } else {
+    lines.push("Do not invent user's name if unknown.");
+  }
+  lines.push(
     "Never invent user account numbers. No tools.",
     "Do NOT use **, *, #, __, markdown. Use plain",
-    "text only. Use - for bullets and 1. for numbers.",
-  ];
+    "text only. Use - for bullets and 1. for numbers."
+  );
   return lines.join("\n");
 }
 
 export async function runAgent(
   message,
-  { userId, token, history = [] } = {}
+  { userId, token, history = [], userName = "" } = {}
 ) {
   console.time("agent_total");
   try {
@@ -429,7 +457,7 @@ export async function runAgent(
     const messages = [
       {
         role: "system",
-        content: buildChatPrompt(curDate),
+        content: buildChatPrompt(curDate, userName),
       },
       ...cleanHistory(history),
       { role: "user", content: message },

@@ -1,4 +1,12 @@
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { useState, useEffect } from "react";
+import {
+  BrowserRouter,
+  Routes,
+  Route,
+  Navigate,
+  useLocation,
+} from "react-router-dom";
+import { Menu } from "lucide-react";
 
 import Auth from "./pages/auth/Auth";
 import Dashboard from "./pages/Dashboard";
@@ -17,14 +25,44 @@ import WakeBanner from "./components/layout/WakeBanner";
 import Assistant from "./components/assistant/Assistant";
 
 function AppLayout({ children }) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [pathname]);
+
   return (
     <div className="app-layout">
-      <Sidebar />
+      {menuOpen && (
+        <div
+          className="sidebar-backdrop"
+          onClick={() => setMenuOpen(false)}
+        />
+      )}
+
+      <Sidebar isOpen={menuOpen} onClose={() => setMenuOpen(false)} />
 
       <main className="main-content">
+        <header className="mobile-topbar">
+          <button
+            type="button"
+            className="mobile-menu-btn"
+            aria-label="Open menu"
+            onClick={() => setMenuOpen(true)}
+          >
+            <Menu size={22} />
+          </button>
+
+          <div className="mobile-topbar-brand">
+            <img src="/favicon.svg" alt="Rs" width="24" height="24" />
+            <span>Pennywise</span>
+          </div>
+        </header>
+
         <div className="page-content">{children}</div>
 
-<Assistant />
+        <Assistant />
       </main>
     </div>
   );
