@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -11,7 +11,7 @@ import {
   ChevronDown,
   Receipt,
   AlertCircle,
-  AlertTriangle,
+  Bell,
   X,
 } from "lucide-react";
 import {
@@ -27,11 +27,10 @@ import {
 import { getDashboardSummary } from "../services/dashboardService";
 import { apiRequest } from "../services/api";
 import {
-  getDashboardBudgetBanner,
-  isBannerDismissedForAlerts,
+  clearLegacyDismissedBanners,
+  filterActiveBudgetAlerts,
+  getAllBudgetAlerts,
   isBudgetAlertEnabled,
-  readDismissedBudgetAlerts,
-  writeDismissedBudgetAlerts,
 } from "../utils/budgetAlert";
 
 function DashboardTooltip({ active, payload, label }) {
@@ -146,36 +145,69 @@ function Dashboard() {
     enabled: alertEnabled,
   });
 
-  const [dismissedRevision, setDismissedRevision] = useState(0);
+  const [alertCenterOpen, setAlertCenterOpen] = useState(false);
+  const [dismissedIds, setDismissedIds] = useState([]);
+  const alertCenterRef = useRef(null);
 
-  const budgetBanner = useMemo(() => {
-    if (!alertEnabled) return null;
-    const banner = getDashboardBudgetBanner(budgetsQuery.data?.summary || []);
-    if (!banner) return null;
-    const dismissedItems = readDismissedBudgetAlerts(
-      selectedMonthNumber,
-      selectedYear,
-    );
-    if (isBannerDismissedForAlerts(banner, dismissedItems)) {
-      return null;
+  useEffect(() => {
+    clearLegacyDismissedBanners();
+  }, []);
+
+  useEffect(() => {
+    if (!alertCenterOpen) return;
+
+    function handleClickOutside(event) {
+      if (
+        alertCenterRef.current &&
+        !alertCenterRef.current.contains(event.target)
+      ) {
+        setAlertCenterOpen(false);
+      }
     }
-    return banner;
-  }, [
-    alertEnabled,
-    budgetsQuery.data,
-    selectedMonthNumber,
-    selectedYear,
-    dismissedRevision,
-  ]);
 
-  function handleDismissBanner() {
-    if (!budgetBanner?.items) return;
-    writeDismissedBudgetAlerts(
-      selectedMonthNumber,
-      selectedYear,
-      budgetBanner.items,
+    function handleKeyDown(event) {
+      if (event.key === "Escape") {
+        setAlertCenterOpen(false);
+      }
+    }
+
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [alertCenterOpen]);
+
+  const activeAlerts = useMemo(() => {
+    if (!alertEnabled) return [];
+    const allAlerts = getAllBudgetAlerts(budgetsQuery.data?.summary || []);
+    return filterActiveBudgetAlerts(allAlerts, dismissedIds);
+  }, [alertEnabled, budgetsQuery.data, dismissedIds]);
+
+  const alertCenterTone = activeAlerts.some((item) => item.color === "red")
+    ? "red"
+    : "amber";
+
+  function handleDismissOne(alertItem) {
+    setDismissedIds((prev) =>
+      prev.includes(alertItem.id) ? prev : [...prev, alertItem.id],
     );
-    setDismissedRevision((prev) => prev + 1);
+  }
+
+  function handleDismissAll() {
+    if (activeAlerts.length === 0) return;
+    setDismissedIds((prev) => {
+      const next = new Set(prev);
+      activeAlerts.forEach((item) => next.add(item.id));
+      return Array.from(next);
+    });
+    setAlertCenterOpen(false);
+  }
+
+  function handleViewBudgets() {
+    setAlertCenterOpen(false);
+    navigate("/budgets");
   }
 
   const summary = dashboardQuery.data?.summary ?? null;
@@ -499,34 +531,109 @@ function Dashboard() {
         </button>
       </div>
 
-      {/* BUDGET ALERT BANNER */}
-      {budgetBanner && (
-        <div
-          className={`dashboard-budget-banner ${budgetBanner.color}`}
-          role="alert"
-        >
-          <div className="dashboard-budget-banner-text">
-            <AlertTriangle size={18} />
-            <span>{budgetBanner.message}</span>
-          </div>
-          <div className="dashboard-budget-banner-actions">
+      {/* BUDGET ALERT CENTER */}
+      {activeAlerts.length > 0 && (
+        <div className="alert-center" ref={alertCenterRef}>
+          <div className={`alert-center-bar ${alertCenterTone}`}>
             <button
               type="button"
-              className="btn-secondary dashboard-budget-banner-btn"
-              onClick={() => navigate("/budgets")}
+              className="alert-center-toggle"
+              onClick={() => setAlertCenterOpen((prev) => !prev)}
+              aria-expanded={alertCenterOpen}
+              aria-controls="dashboard-alert-center-dropdown"
             >
-              View Budgets
+              <span className="alert-center-left">
+                <Bell size={16} />
+                <span className="alert-center-badge mono-amount">
+                  {activeAlerts.length}
+                </span>
+                <span className="alert-center-title">
+                  {activeAlerts.length === 1
+                    ? "1 Budget Alert"
+                    : `${activeAlerts.length} Budget Alerts`}
+                </span>
+              </span>
+              <ChevronDown
+                size={16}
+                className={`alert-center-chevron ${
+                  alertCenterOpen ? "open" : ""
+                }`}
+              />
             </button>
+
             <button
               type="button"
-              className="dashboard-budget-banner-close"
-              aria-label="Dismiss budget alert"
-              title="Dismiss"
-              onClick={handleDismissBanner}
+              className="alert-center-close"
+              aria-label="Dismiss all budget alerts"
+              title="Dismiss all"
+              onClick={handleDismissAll}
             >
               <X size={16} />
             </button>
           </div>
+
+          {alertCenterOpen && (
+            <div
+              id="dashboard-alert-center-dropdown"
+              className="alert-center-dropdown"
+              role="region"
+              aria-label="Budget alerts list"
+            >
+              <div className="alert-center-list">
+                {activeAlerts.map((alertItem) => (
+                  <div className="alert-center-row" key={alertItem.id}>
+                    <span
+                      className={`alert-center-dot ${alertItem.color}`}
+                      aria-hidden="true"
+                    />
+                    <div className="alert-center-row-info">
+                      <strong className="alert-center-cat">
+                        {alertItem.categoryName}
+                      </strong>
+                      <span className="alert-center-msg">
+                        {alertItem.message}
+                      </span>
+                    </div>
+                    <div className="alert-center-row-actions">
+                      <button
+                        type="button"
+                        className="btn-secondary alert-center-row-view"
+                        onClick={handleViewBudgets}
+                      >
+                        View
+                      </button>
+                      <button
+                        type="button"
+                        className="alert-center-row-dismiss"
+                        aria-label={`Dismiss ${alertItem.categoryName} alert`}
+                        title="Dismiss alert"
+                        onClick={() => handleDismissOne(alertItem)}
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="alert-center-footer">
+                <button
+                  type="button"
+                  className="btn-secondary alert-center-footer-btn"
+                  onClick={handleViewBudgets}
+                >
+                  View All Budgets
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary alert-center-footer-btn"
+                  onClick={handleDismissAll}
+                >
+                  Dismiss All
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -591,6 +698,8 @@ function Dashboard() {
                 value={selectedMonthNumber}
                 onChange={(event) => {
                   const month = String(event.target.value).padStart(2, "0");
+                  setAlertCenterOpen(false);
+                  setDismissedIds([]);
                   setSelectedMonth(`${selectedYear}-${month}`);
                 }}
               >
@@ -622,6 +731,8 @@ function Dashboard() {
                 value={selectedYear}
                 onChange={(event) => {
                   const year = Number(event.target.value);
+                  setAlertCenterOpen(false);
+                  setDismissedIds([]);
                   setSelectedMonth(
                     `${year}-${String(selectedMonthNumber).padStart(2, "0")}`,
                   );

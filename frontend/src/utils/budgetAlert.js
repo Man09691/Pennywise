@@ -153,109 +153,78 @@ export function getBudgetAlert({ categoryName = "Budget", spent = 0, limit = 0 }
 }
 
 /**
- * Build the single top banner payload for Dashboard from a month's budget summary list.
- * Returns null when no budget is >= 80%.
+ * Build sorted list of active budget alerts (>= 80%, expense categories only)
+ * ordered by percent descending (highest first).
  */
-export function getDashboardBudgetBanner(summaryList = []) {
-  if (!Array.isArray(summaryList) || summaryList.length === 0) {
-    return null;
+export function getAllBudgetAlerts(budgetsList = []) {
+  if (!Array.isArray(budgetsList) || budgetsList.length === 0) {
+    return [];
   }
 
-  const alerted = summaryList
+  return budgetsList
     .map((budget) => {
+      if (
+        budget &&
+        typeof budget.category === "object" &&
+        budget.category !== null &&
+        budget.category.type &&
+        budget.category.type !== "expense"
+      ) {
+        return null;
+      }
+
       const fields = extractBudgetFields(budget);
       if (!fields) return null;
+
       const alert = getBudgetAlert({
         categoryName: fields.categoryName,
         spent: fields.spent,
         limit: fields.limit,
       });
       if (!alert || alert.status === "safe") return null;
-      return { id: fields.id, alert };
+
+      return {
+        id: fields.id,
+        categoryId: fields.categoryId,
+        categoryName: fields.categoryName,
+        status: alert.status,
+        color: alert.color,
+        percent: alert.percent,
+        rawPercent: alert.rawPercent,
+        message: alert.message,
+      };
     })
-    .filter(Boolean);
-
-  if (alerted.length === 0) {
-    return null;
-  }
-
-  const items = alerted.map((entry) => ({
-    id: entry.id,
-    status: entry.alert.status,
-  }));
-
-  if (alerted.length === 1) {
-    const { alert } = alerted[0];
-    return {
-      count: 1,
-      status: alert.status,
-      color: alert.color,
-      message: alert.message,
-      items,
-    };
-  }
-
-  const allExceeded = alerted.every(
-    (entry) =>
-      entry.alert.status === "danger" || entry.alert.status === "over",
-  );
-  const hasRed = alerted.some((entry) => entry.alert.color === "red");
-
-  return {
-    count: alerted.length,
-    status: hasRed ? "danger" : "warning",
-    color: hasRed ? "red" : "amber",
-    message: allExceeded
-      ? `${alerted.length} budgets exceeded`
-      : `${alerted.length} budgets are over 80%`,
-    items,
-  };
+    .filter(Boolean)
+    .sort((a, b) => b.rawPercent - a.rawPercent);
 }
 
 /**
- * Session storage helpers for dismissing Dashboard budget banners per month/year.
+ * Filter out alerts dismissed in the current Dashboard view.
  */
-export function getDismissedBannerStorageKey(month, year) {
-  return `dismissed_budget_banner_${month}_${year}`;
-}
-
-export function readDismissedBudgetAlerts(month, year) {
-  try {
-    const raw = sessionStorage.getItem(
-      getDismissedBannerStorageKey(month, year),
-    );
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
+export function filterActiveBudgetAlerts(alerts = [], dismissedIds = []) {
+  if (!Array.isArray(alerts) || alerts.length === 0) {
     return [];
   }
+  if (!Array.isArray(dismissedIds) || dismissedIds.length === 0) {
+    return alerts;
+  }
+  return alerts.filter((item) => !dismissedIds.includes(item.id));
 }
 
-export function writeDismissedBudgetAlerts(month, year, items = []) {
+/**
+ * Remove any legacy sessionStorage dismissal keys if present.
+ */
+export function clearLegacyDismissedBanners() {
   try {
-    sessionStorage.setItem(
-      getDismissedBannerStorageKey(month, year),
-      JSON.stringify(items),
-    );
+    const keysToRemove = [];
+    for (let i = 0; i < sessionStorage.length; i++) {
+      const key = sessionStorage.key(i);
+      if (key && key.startsWith("dismissed_budget_banner_")) {
+        keysToRemove.push(key);
+      }
+    }
+    keysToRemove.forEach((key) => sessionStorage.removeItem(key));
   } catch {
-    // Ignore storage quota or access errors
+    // Ignore storage access errors
   }
-}
-
-export function isBannerDismissedForAlerts(banner, dismissedItems = []) {
-  if (!banner || !Array.isArray(banner.items) || banner.items.length === 0) {
-    return true;
-  }
-  if (!Array.isArray(dismissedItems) || dismissedItems.length === 0) {
-    return false;
-  }
-  return banner.items.every((item) =>
-    dismissedItems.some(
-      (dismissed) =>
-        dismissed &&
-        dismissed.id === item.id &&
-        dismissed.status === item.status,
-    ),
-  );
 }
