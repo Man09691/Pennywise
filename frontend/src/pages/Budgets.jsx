@@ -11,6 +11,11 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { apiRequest } from "../services/api.js";
+import {
+  extractBudgetFields,
+  getBudgetAlert,
+  isBudgetAlertEnabled,
+} from "../utils/budgetAlert.js";
 
 function Budget() {
   const today = new Date();
@@ -73,15 +78,18 @@ function Budget() {
     staleTime: 5 * 60 * 1000,
   });
 
-  const summary = budgetsQuery.data?.summary || [];
+  const rawSummary = budgetsQuery.data?.summary;
+  const summary = Array.isArray(rawSummary) ? rawSummary.filter(Boolean) : [];
   const categories = useMemo(
     () =>
-      (categoriesQuery.data?.categories || []).filter(
-        (category) => category.type === "expense",
-      ),
+      (Array.isArray(categoriesQuery.data?.categories)
+        ? categoriesQuery.data.categories
+        : []
+      ).filter((category) => category?.type === "expense"),
     [categoriesQuery.data],
   );
   const loading = budgetsQuery.isLoading || categoriesQuery.isLoading;
+  const alertEnabled = isBudgetAlertEnabled();
   const queryError =
     (budgetsQuery.isError &&
       (budgetsQuery.error?.message || "Failed to load budgets.")) ||
@@ -154,7 +162,8 @@ function Budget() {
   }
 
   function handleBudgetClick(budget) {
-    const categoryId = budget.category?._id;
+    const fields = extractBudgetFields(budget);
+    const categoryId = fields?.categoryId;
     if (!categoryId) {
       return;
     }
@@ -183,12 +192,14 @@ function Budget() {
   }
 
   function handleEditBudget(budget) {
+    const fields = extractBudgetFields(budget);
     setFormError("");
     setEditingBudget(budget);
 
     setFormData({
-      category: budget.category?._id || "",
-      amount: budget.budgetAmount ?? "",
+      category: fields?.categoryId || "",
+      amount:
+        budget?.budgetAmount ?? budget?.limit ?? budget?.amount ?? "",
       month: month,
       year: year,
     });
@@ -262,7 +273,7 @@ function Budget() {
     };
 
     saveBudgetMutation.mutate({
-      id: editingBudget?.budgetId || null,
+      id: editingBudget?.budgetId || editingBudget?._id || null,
       body,
     });
   }
@@ -284,12 +295,13 @@ function Budget() {
   }
 
   function handleDeleteBudget() {
-    if (!deletingBudget || deleting) {
+    const budgetId = deletingBudget?.budgetId || deletingBudget?._id;
+    if (!budgetId || deleting) {
       return;
     }
 
     setDeleteError("");
-    deleteBudgetMutation.mutate(deletingBudget.budgetId);
+    deleteBudgetMutation.mutate(budgetId);
   }
 
   if (loading) {
@@ -365,12 +377,14 @@ function Budget() {
   }
 
   const budgetedCategoryIds = summary
-    .map((budget) => budget.category?._id)
+    .map((budget) => extractBudgetFields(budget)?.categoryId)
     .filter(Boolean);
+
+  const editingCategoryId = extractBudgetFields(editingBudget)?.categoryId;
 
   const availableCategories = categories.filter((category) => {
     if (editingBudget) {
-      return category._id === editingBudget.category?._id;
+      return category._id === editingCategoryId;
     }
     return !budgetedCategoryIds.includes(category._id);
   });
@@ -467,22 +481,39 @@ function Budget() {
             </button>
           </div>
         ) : (
-          summary.map((budget) => {
-            const percentage = Number(budget.percentage) || 0;
-            const progress = Math.min(Math.max(percentage, 0), 100);
-            const budgetAmount = Number(budget.budgetAmount) || 0;
-            const spent = Number(budget.spent) || 0;
-            const remaining = Number(budget.remaining) || 0;
-            const barState = budget.exceeded
-              ? "exceeded"
-              : percentage >= 80
-                ? "warning"
+          summary.map((budget, index) => {
+            const fields = extractBudgetFields(budget);
+            if (!fields) {
+              return null;
+            }
+
+            const budgetAmount = fields.limit;
+            const spent = fields.spent;
+            const remaining = Number.isFinite(Number(budget.remaining))
+              ? Number(budget.remaining)
+              : budgetAmount - spent;
+            const alert = getBudgetAlert({
+              categoryName: fields.categoryName,
+              spent,
+              limit: budgetAmount,
+            });
+            const progress = alert
+              ? Math.min(Math.max(alert.barWidth || 0, 0), 100)
+              : 0;
+            const displayPercent = alert ? alert.percent : 0;
+            const barState =
+              alertEnabled && alert
+                ? alert.color === "red"
+                  ? "exceeded"
+                  : alert.color === "amber"
+                    ? "warning"
+                    : "healthy"
                 : "healthy";
 
             return (
               <div
                 className="budget-card"
-                key={budget.budgetId}
+                key={budget.budgetId || budget._id || `${fields.id}-${index}`}
                 onClick={() => handleBudgetClick(budget)}
                 role="button"
                 tabIndex={0}
@@ -495,7 +526,7 @@ function Budget() {
               >
                 <div className="budget-card-header">
                   <div>
-                    <h2>{budget.category?.name}</h2>
+                    <h2>{fields.categoryName}</h2>
                     <p>
                       {months[month - 1]} {year}
                     </p>
@@ -505,7 +536,7 @@ function Budget() {
                     <button
                       type="button"
                       title="Edit budget"
-                      aria-label={`Edit ${budget.category?.name} budget`}
+                      aria-label={`Edit ${fields.categoryName} budget`}
                       className="action-btn edit-btn"
                       onClick={(event) => {
                         event.stopPropagation();
@@ -518,7 +549,7 @@ function Budget() {
                     <button
                       type="button"
                       title="Delete budget"
-                      aria-label={`Delete ${budget.category?.name} budget`}
+                      aria-label={`Delete ${fields.categoryName} budget`}
                       className="action-btn delete-btn"
                       onClick={(event) => {
                         event.stopPropagation();
@@ -561,7 +592,7 @@ function Budget() {
                   <div className="budget-progress-header">
                     <span>Utilization</span>
                     <span className="mono-amount">
-                      {Math.round(percentage)}%
+                      {displayPercent}%
                     </span>
                   </div>
 
@@ -571,14 +602,20 @@ function Budget() {
                       style={{ width: `${progress}%` }}
                     />
                   </div>
+
+                  <p className="budget-progress-caption mono-amount">
+                    ₹{spent.toLocaleString("en-IN")} / ₹
+                    {budgetAmount.toLocaleString("en-IN")} - {displayPercent}%
+                  </p>
                 </div>
 
-                {budget.exceeded && (
-                  <p className="budget-warning">
-                    Budget exceeded by{" "}
-                    <span className="mono-amount">
-                      ₹{Math.abs(remaining).toLocaleString("en-IN")}
-                    </span>
+                {alertEnabled && alert?.message && (
+                  <p
+                    className={`budget-warning ${
+                      alert.color === "amber" ? "warning" : ""
+                    }`}
+                  >
+                    {alert.message}
                   </p>
                 )}
               </div>

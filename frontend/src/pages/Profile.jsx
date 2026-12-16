@@ -19,6 +19,10 @@ import {
 
 import { apiRequest } from "../services/api.js";
 import { useTheme } from "../context/ThemeContext.jsx";
+import {
+  isBudgetAlertEnabled,
+  setBudgetAlertEnabled,
+} from "../utils/budgetAlert.js";
 
 function PasswordInput({
   label,
@@ -118,9 +122,7 @@ function Profile() {
   const [nameMessage, setNameMessage] = useState("");
   const [nameError, setNameError] = useState("");
 
-  const [budgetAlert, setBudgetAlert] = useState(() => {
-    return localStorage.getItem("budgetAlert") !== "off";
-  });
+  const [budgetAlert, setBudgetAlert] = useState(() => isBudgetAlertEnabled());
 
   const [exporting, setExporting] = useState(false);
   const [exportMessage, setExportMessage] = useState("");
@@ -231,8 +233,7 @@ function Profile() {
   function handleToggleBudgetAlert() {
     setBudgetAlert((prev) => {
       const next = !prev;
-      const val = next ? "on" : "off";
-      localStorage.setItem("budgetAlert", val);
+      setBudgetAlertEnabled(next);
       return next;
     });
   }

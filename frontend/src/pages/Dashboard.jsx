@@ -11,6 +11,8 @@ import {
   ChevronDown,
   Receipt,
   AlertCircle,
+  AlertTriangle,
+  X,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -24,6 +26,13 @@ import {
 
 import { getDashboardSummary } from "../services/dashboardService";
 import { apiRequest } from "../services/api";
+import {
+  getDashboardBudgetBanner,
+  isBannerDismissedForAlerts,
+  isBudgetAlertEnabled,
+  readDismissedBudgetAlerts,
+  writeDismissedBudgetAlerts,
+} from "../utils/budgetAlert";
 
 function DashboardTooltip({ active, payload, label }) {
   if (!active || !payload || payload.length === 0) {
@@ -124,6 +133,50 @@ function Dashboard() {
     },
     staleTime: 30 * 1000,
   });
+
+  const alertEnabled = isBudgetAlertEnabled();
+
+  const budgetsQuery = useQuery({
+    queryKey: ["budgets", selectedMonthNumber, selectedYear],
+    queryFn: () =>
+      apiRequest(
+        `/budgets/summary?month=${selectedMonthNumber}&year=${selectedYear}`,
+      ),
+    staleTime: 60 * 1000,
+    enabled: alertEnabled,
+  });
+
+  const [dismissedRevision, setDismissedRevision] = useState(0);
+
+  const budgetBanner = useMemo(() => {
+    if (!alertEnabled) return null;
+    const banner = getDashboardBudgetBanner(budgetsQuery.data?.summary || []);
+    if (!banner) return null;
+    const dismissedItems = readDismissedBudgetAlerts(
+      selectedMonthNumber,
+      selectedYear,
+    );
+    if (isBannerDismissedForAlerts(banner, dismissedItems)) {
+      return null;
+    }
+    return banner;
+  }, [
+    alertEnabled,
+    budgetsQuery.data,
+    selectedMonthNumber,
+    selectedYear,
+    dismissedRevision,
+  ]);
+
+  function handleDismissBanner() {
+    if (!budgetBanner?.items) return;
+    writeDismissedBudgetAlerts(
+      selectedMonthNumber,
+      selectedYear,
+      budgetBanner.items,
+    );
+    setDismissedRevision((prev) => prev + 1);
+  }
 
   const summary = dashboardQuery.data?.summary ?? null;
   const transactions = useMemo(
@@ -445,6 +498,37 @@ function Dashboard() {
           <span>Add Transaction</span>
         </button>
       </div>
+
+      {/* BUDGET ALERT BANNER */}
+      {budgetBanner && (
+        <div
+          className={`dashboard-budget-banner ${budgetBanner.color}`}
+          role="alert"
+        >
+          <div className="dashboard-budget-banner-text">
+            <AlertTriangle size={18} />
+            <span>{budgetBanner.message}</span>
+          </div>
+          <div className="dashboard-budget-banner-actions">
+            <button
+              type="button"
+              className="btn-secondary dashboard-budget-banner-btn"
+              onClick={() => navigate("/budgets")}
+            >
+              View Budgets
+            </button>
+            <button
+              type="button"
+              className="dashboard-budget-banner-close"
+              aria-label="Dismiss budget alert"
+              title="Dismiss"
+              onClick={handleDismissBanner}
+            >
+              <X size={16} />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* SUMMARY CARDS */}
       <div className="dashboard-summary-grid">

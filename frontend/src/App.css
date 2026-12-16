@@ -1734,6 +1734,125 @@
   border-radius: var(--radius-sm);
 }
 
+.budget-warning.warning {
+  color: var(--color-accent-text);
+  background-color: var(--color-accent-soft);
+}
+
+.budget-progress-caption {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  margin: 0;
+}
+
+.dashboard-budget-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 12px 16px;
+  border-radius: var(--radius-control);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.dashboard-budget-banner.amber {
+  background-color: var(--color-accent-soft);
+  border: 1px solid var(--color-accent);
+  color: var(--color-accent-text);
+}
+
+.dashboard-budget-banner.red {
+  background-color: var(--color-danger-soft);
+  border: 1px solid var(--color-danger);
+  color: var(--color-danger);
+}
+
+.dashboard-budget-banner-text {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.dashboard-budget-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
+}
+
+.dashboard-budget-banner-btn {
+  flex-shrink: 0;
+}
+
+.dashboard-budget-banner-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-sm);
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.dashboard-budget-banner-close:hover {
+  background-color: rgba(0, 0, 0, 0.06);
+}
+
+.tx-toast {
+  position: fixed;
+  top: 20px;
+  right: 24px;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  max-width: 420px;
+  padding: 12px 14px;
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-md);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.tx-toast.success {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-success);
+  color: var(--color-success);
+}
+
+.tx-toast.warning {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-accent);
+  color: var(--color-accent-text);
+}
+
+.tx-toast.danger {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-danger);
+  color: var(--color-danger);
+}
+
+.tx-toast-content {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.tx-toast-close {
+  background: transparent;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+}
+
 .budget-form-period {
   font-size: 13px;
   color: var(--color-text-muted);

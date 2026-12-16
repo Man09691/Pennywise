@@ -12,9 +12,16 @@ import {
   Filter,
   Receipt,
   AlertCircle,
+  AlertTriangle,
+  CheckCircle2,
 } from "lucide-react";
 
 import { apiRequest } from "../services/api";
+import {
+  extractBudgetFields,
+  getBudgetAlert,
+  isBudgetAlertEnabled,
+} from "../utils/budgetAlert";
 
 function Transactions() {
   const queryClient = useQueryClient();
@@ -26,6 +33,13 @@ function Transactions() {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [transactionToDelete, setTransactionToDelete] = useState(null);
   const [deleteError, setDeleteError] = useState("");
+  const [toast, setToast] = useState(null);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 5000);
+    return () => clearTimeout(timer);
+  }, [toast]);
 
   const now = new Date();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -112,7 +126,7 @@ function Transactions() {
             method: "POST",
             body: JSON.stringify(transactionData),
           }),
-    onSuccess: () => {
+    onSuccess: async (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ["dashboard"] });
       queryClient.invalidateQueries({ queryKey: ["transactions"] });
       queryClient.invalidateQueries({ queryKey: ["categories"] });
@@ -120,6 +134,63 @@ function Transactions() {
       setShowForm(false);
       resetForm();
       setFormError("");
+
+      const defaultMessage = variables.id
+        ? "Transaction updated successfully."
+        : "Transaction added successfully.";
+
+      if (
+        variables.transactionData.type === "expense" &&
+        isBudgetAlertEnabled()
+      ) {
+        try {
+          const txDate = variables.transactionData.date
+            ? new Date(variables.transactionData.date)
+            : new Date();
+          const txMonth = !Number.isNaN(txDate.getTime())
+            ? txDate.getMonth() + 1
+            : selectedMonth;
+          const txYear = !Number.isNaN(txDate.getTime())
+            ? txDate.getFullYear()
+            : selectedYear;
+
+          const summaryRes = await queryClient.fetchQuery({
+            queryKey: ["budgets", txMonth, txYear],
+            queryFn: () =>
+              apiRequest(`/budgets/summary?month=${txMonth}&year=${txYear}`),
+            staleTime: 0,
+          });
+
+          const matchedBudget = (summaryRes?.summary || []).find((item) => {
+            const fields = extractBudgetFields(item);
+            return fields?.categoryId === variables.transactionData.category;
+          });
+
+          const matchedFields = extractBudgetFields(matchedBudget);
+          const alert = matchedFields
+            ? getBudgetAlert({
+                categoryName: matchedFields.categoryName,
+                spent: matchedFields.spent,
+                limit: matchedFields.limit,
+              })
+            : null;
+
+          if (alert && alert.status !== "safe") {
+            setToast({
+              type: alert.color === "red" ? "danger" : "warning",
+              message: alert.message,
+            });
+            return;
+          }
+        } catch {
+          // Fallback to normal success toast if budget check fails
+        }
+      }
+
+      setToast({
+        type: "success",
+        message: defaultMessage,
+      });
     },
     onError: (err) => {
       setFormError(err.message);
@@ -558,6 +629,30 @@ function Transactions() {
 
   return (
     <div className="transactions-page">
+      {toast && (
+        <div
+          className={`tx-toast ${toast.type}`}
+          role={toast.type === "success" ? "status" : "alert"}
+        >
+          <div className="tx-toast-content">
+            {toast.type === "success" ? (
+              <CheckCircle2 size={17} />
+            ) : (
+              <AlertTriangle size={17} />
+            )}
+            <span>{toast.message}</span>
+          </div>
+          <button
+            type="button"
+            className="tx-toast-close"
+            aria-label="Dismiss notification"
+            onClick={() => setToast(null)}
+          >
+            <X size={15} />
+          </button>
+        </div>
+      )}
+
       {/* HEADER */}
       <div className="transactions-header">
         <div className="transactions-header-left">
