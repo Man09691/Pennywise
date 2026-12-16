@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Pencil,
   Trash2,
@@ -14,6 +15,7 @@ import { apiRequest } from "../services/api.js";
 function Budget() {
   const today = new Date();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   const currentMonth = today.getMonth() + 1;
   const currentYear = today.getFullYear();
@@ -21,15 +23,9 @@ function Budget() {
   const [month, setMonth] = useState(currentMonth);
   const [year, setYear] = useState(currentYear);
 
-  const [summary, setSummary] = useState([]);
-  const [categories, setCategories] = useState([]);
-
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-
   const [showForm, setShowForm] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
   const [editingBudget, setEditingBudget] = useState(null);
+  const [formError, setFormError] = useState("");
 
   const [formData, setFormData] = useState({
     category: "",
@@ -40,7 +36,7 @@ function Budget() {
 
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deletingBudget, setDeletingBudget] = useState(null);
-  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
 
   const months = [
     "January",
@@ -62,58 +58,92 @@ function Budget() {
     years.push(i);
   }
 
-  async function loadBudgetSummary(selectedMonth = month, selectedYear = year) {
-    try {
-      setLoading(true);
-      setError("");
+  const budgetsQuery = useQuery({
+    queryKey: ["budgets", month, year],
+    queryFn: () => apiRequest(`/budgets/summary?month=${month}&year=${year}`),
+    staleTime: 60 * 1000,
+  });
 
-      const endpoint = `/budgets/summary?month=${selectedMonth}&year=${selectedYear}`;
-      const data = await apiRequest(endpoint);
-
-      setSummary(data.summary || []);
-    } catch (err) {
-      setError(err.message || "Failed to load budgets.");
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function loadCategories() {
-    try {
-      const data = await apiRequest("/categories", {
+  const categoriesQuery = useQuery({
+    queryKey: ["categories"],
+    queryFn: () =>
+      apiRequest("/categories", {
         cache: "no-store",
+      }),
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const summary = budgetsQuery.data?.summary || [];
+  const categories = useMemo(
+    () =>
+      (categoriesQuery.data?.categories || []).filter(
+        (category) => category.type === "expense",
+      ),
+    [categoriesQuery.data],
+  );
+  const loading = budgetsQuery.isLoading || categoriesQuery.isLoading;
+  const queryError =
+    (budgetsQuery.isError &&
+      (budgetsQuery.error?.message || "Failed to load budgets.")) ||
+    (categoriesQuery.isError &&
+      (categoriesQuery.error?.message || "Failed to load categories.")) ||
+    "";
+
+  const saveBudgetMutation = useMutation({
+    mutationFn: ({ id, body }) =>
+      id
+        ? apiRequest(`/budgets/${id}`, {
+            method: "PUT",
+            body: JSON.stringify(body),
+          })
+        : apiRequest("/budgets", {
+            method: "POST",
+            body: JSON.stringify(body),
+          }),
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: ["budgets"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+
+      setShowForm(false);
+      setEditingBudget(null);
+
+      setMonth(variables.body.month);
+      setYear(variables.body.year);
+
+      setFormData({
+        category: "",
+        amount: "",
+        month: variables.body.month,
+        year: variables.body.year,
       });
 
-      const expenseCategories = (data.categories || []).filter(
-        (category) => category.type === "expense",
-      );
+      setFormError("");
+    },
+    onError: (err) => {
+      setFormError(err.message || "Failed to save budget.");
+    },
+  });
 
-      setCategories(expenseCategories);
-      return expenseCategories;
-    } catch (err) {
-      setError(err.message || "Failed to load categories.");
-      throw err;
-    }
-  }
+  const deleteBudgetMutation = useMutation({
+    mutationFn: (budgetId) =>
+      apiRequest(`/budgets/${budgetId}`, {
+        method: "DELETE",
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["budgets"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard"] });
 
-  useEffect(() => {
-    async function loadInitialData() {
-      try {
-        await Promise.all([
-          loadCategories(),
-          loadBudgetSummary(currentMonth, currentYear),
-        ]);
-      } catch {
-        // Error already handled.
-      }
-    }
+      setShowDeleteModal(false);
+      setDeletingBudget(null);
+      setDeleteError("");
+    },
+    onError: (err) => {
+      setDeleteError(err.message || "Failed to delete budget.");
+    },
+  });
 
-    loadInitialData();
-  }, []);
-
-  useEffect(() => {
-    loadBudgetSummary(month, year);
-  }, [month, year]);
+  const submitting = saveBudgetMutation.isPending;
+  const deleting = deleteBudgetMutation.isPending;
 
   function handleChange(event) {
     const { name, value } = event.target;
@@ -134,32 +164,26 @@ function Budget() {
     );
   }
 
-  async function handleAddBudget() {
+  function handleAddBudget() {
     if (submitting) {
       return;
     }
 
-    setError("");
+    setFormError("");
     setEditingBudget(null);
 
-    try {
-      await loadCategories();
+    setFormData({
+      category: "",
+      amount: "",
+      month: month,
+      year: year,
+    });
 
-      setFormData({
-        category: "",
-        amount: "",
-        month: month,
-        year: year,
-      });
-
-      setShowForm(true);
-    } catch {
-      // Error already handled.
-    }
+    setShowForm(true);
   }
 
   function handleEditBudget(budget) {
-    setError("");
+    setFormError("");
     setEditingBudget(budget);
 
     setFormData({
@@ -179,7 +203,7 @@ function Budget() {
 
     setShowForm(false);
     setEditingBudget(null);
-    setError("");
+    setFormError("");
 
     setFormData({
       category: "",
@@ -189,22 +213,22 @@ function Budget() {
     });
   }
 
-  async function handleSubmit(event) {
+  function handleSubmit(event) {
     event.preventDefault();
 
     if (submitting) {
       return;
     }
 
-    setError("");
+    setFormError("");
 
     if (!formData.category) {
-      setError("Please select a category.");
+      setFormError("Please select a category.");
       return;
     }
 
     if (!formData.amount || Number(formData.amount) <= 0) {
-      setError("Budget amount must be greater than 0.");
+      setFormError("Budget amount must be greater than 0.");
       return;
     }
 
@@ -215,7 +239,7 @@ function Budget() {
       budgetMonth < 1 ||
       budgetMonth > 12
     ) {
-      setError("Please select a valid month.");
+      setFormError("Please select a valid month.");
       return;
     }
 
@@ -226,57 +250,25 @@ function Budget() {
       budgetYear < currentYear - 5 ||
       budgetYear > currentYear + 5
     ) {
-      setError("Please select a valid year.");
+      setFormError("Please select a valid year.");
       return;
     }
 
-    setSubmitting(true);
+    const body = {
+      category: formData.category,
+      amount: Number(formData.amount),
+      month: budgetMonth,
+      year: budgetYear,
+    };
 
-    try {
-      const body = {
-        category: formData.category,
-        amount: Number(formData.amount),
-        month: budgetMonth,
-        year: budgetYear,
-      };
-
-      if (editingBudget) {
-        await apiRequest(`/budgets/${editingBudget.budgetId}`, {
-          method: "PUT",
-          body: JSON.stringify(body),
-        });
-      } else {
-        await apiRequest("/budgets", {
-          method: "POST",
-          body: JSON.stringify(body),
-        });
-      }
-
-      setShowForm(false);
-      setEditingBudget(null);
-
-      setMonth(budgetMonth);
-      setYear(budgetYear);
-
-      setFormData({
-        category: "",
-        amount: "",
-        month: budgetMonth,
-        year: budgetYear,
-      });
-
-      setError("");
-
-      await loadBudgetSummary(budgetMonth, budgetYear);
-    } catch (err) {
-      setError(err.message || "Failed to save budget.");
-    } finally {
-      setSubmitting(false);
-    }
+    saveBudgetMutation.mutate({
+      id: editingBudget?.budgetId || null,
+      body,
+    });
   }
 
   function handleDeleteClick(budget) {
-    setError("");
+    setDeleteError("");
     setDeletingBudget(budget);
     setShowDeleteModal(true);
   }
@@ -288,31 +280,16 @@ function Budget() {
 
     setShowDeleteModal(false);
     setDeletingBudget(null);
-    setError("");
+    setDeleteError("");
   }
 
-  async function handleDeleteBudget() {
+  function handleDeleteBudget() {
     if (!deletingBudget || deleting) {
       return;
     }
 
-    setError("");
-    setDeleting(true);
-
-    try {
-      await apiRequest(`/budgets/${deletingBudget.budgetId}`, {
-        method: "DELETE",
-      });
-
-      setShowDeleteModal(false);
-      setDeletingBudget(null);
-
-      await loadBudgetSummary(month, year);
-    } catch (err) {
-      setError(err.message || "Failed to delete budget.");
-    } finally {
-      setDeleting(false);
-    }
+    setDeleteError("");
+    deleteBudgetMutation.mutate(deletingBudget.budgetId);
   }
 
   if (loading) {
@@ -460,10 +437,10 @@ function Budget() {
         {months[month - 1]} {year}
       </div>
 
-      {error && !showForm && !showDeleteModal && (
+      {queryError && !showForm && !showDeleteModal && (
         <div className="form-error" role="alert">
           <AlertCircle size={16} />
-          <span>{error}</span>
+          <span>{queryError}</span>
         </div>
       )}
 
@@ -643,10 +620,10 @@ function Budget() {
               </p>
             </div>
 
-            {error && (
+            {formError && (
               <div className="form-error" role="alert">
                 <AlertCircle size={16} />
-                <span>{error}</span>
+                <span>{formError}</span>
               </div>
             )}
 
@@ -808,10 +785,10 @@ function Budget() {
               .
             </p>
 
-            {error && (
+            {deleteError && (
               <div className="form-error" role="alert">
                 <AlertCircle size={16} />
-                <span>{error}</span>
+                <span>{deleteError}</span>
               </div>
             )}
 

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "../services/api.js";
 
 import {
@@ -36,18 +37,14 @@ const PIE_COLORS = [
 ];
 
 function Categories() {
-  const [categories, setCategories] = useState([]);
-  const [transactions, setTransactions] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const queryClient = useQueryClient();
 
   const [showForm, setShowForm] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
   const [editingCategory, setEditingCategory] = useState(null);
+  const [formError, setFormError] = useState("");
 
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deletingCategory, setDeletingCategory] = useState(null);
-  const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
 
   const [formData, setFormData] = useState({
@@ -89,39 +86,96 @@ function Categories() {
     availableYears.push(year);
   }
 
-  async function loadCategories() {
-    try {
-      const data = await apiRequest("/categories");
-      setCategories(data.categories || []);
-    } catch (err) {
-      setError(err.message);
-    }
-  }
+  const categoriesQuery = useQuery({
+    queryKey: ["categories"],
+    queryFn: () => apiRequest("/categories"),
+    staleTime: 5 * 60 * 1000,
+  });
 
-  async function loadTransactions() {
-    try {
-      const data = await apiRequest("/transactions", {
+  const transactionsQuery = useQuery({
+    queryKey: [
+      "transactions",
+      selectedMonth,
+      selectedYear,
+      chartType,
+      "",
+      "",
+    ],
+    queryFn: () =>
+      apiRequest("/transactions", {
         cache: "no-store",
-      });
-      setTransactions(data.transactions || []);
-    } catch {
-      // Non-critical — pie chart just won't show data.
-    }
-  }
+      }),
+    staleTime: 30 * 1000,
+    placeholderData: (previousData) => previousData,
+  });
 
-  useEffect(() => {
-    async function loadData() {
-      try {
-        setLoading(true);
-        setError("");
-        await Promise.all([loadCategories(), loadTransactions()]);
-      } finally {
-        setLoading(false);
+  const categories = useMemo(
+    () => categoriesQuery.data?.categories || [],
+    [categoriesQuery.data],
+  );
+  const transactions = useMemo(
+    () => transactionsQuery.data?.transactions || [],
+    [transactionsQuery.data],
+  );
+  const loading = categoriesQuery.isLoading || transactionsQuery.isLoading;
+  const queryError = categoriesQuery.isError
+    ? categoriesQuery.error?.message || "Failed to load categories."
+    : "";
+
+  const saveCategoryMutation = useMutation({
+    mutationFn: ({ id, payload }) =>
+      id
+        ? apiRequest(`/categories/${id}`, {
+            method: "PUT",
+            body: JSON.stringify(payload),
+          })
+        : apiRequest("/categories", {
+            method: "POST",
+            body: JSON.stringify(payload),
+          }),
+    onSuccess: (data, variables) => {
+      queryClient.invalidateQueries({ queryKey: ["categories"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+
+      if (!variables.id && fromTransaction) {
+        returnToTransaction(data.category._id);
+        return;
       }
-    }
 
-    loadData();
-  }, []);
+      if (!variables.id && fromBankImport) {
+        returnToBankImport(data.category._id);
+        return;
+      }
+
+      setShowForm(false);
+      setEditingCategory(null);
+      setFormData({ name: "", type: "expense" });
+      setFormError("");
+    },
+    onError: (err) => {
+      setFormError(err.message);
+    },
+  });
+
+  const deleteCategoryMutation = useMutation({
+    mutationFn: (categoryId) =>
+      apiRequest(`/categories/${categoryId}`, {
+        method: "DELETE",
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["categories"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      setShowDeleteModal(false);
+      setDeletingCategory(null);
+      setDeleteError("");
+    },
+    onError: (err) => {
+      setDeleteError(err.message);
+    },
+  });
+
+  const submitting = saveCategoryMutation.isPending;
+  const deleting = deleteCategoryMutation.isPending;
 
   useEffect(() => {
     if (!fromTransaction && !fromBankImport) {
@@ -134,9 +188,9 @@ function Categories() {
       type: transactionFormData?.type || "expense",
     });
 
-    setError("");
+    setFormError("");
     setShowForm(true);
-  }, [fromTransaction, fromBankImport]);
+  }, [fromTransaction, fromBankImport, transactionFormData?.type]);
 
   const expenseCategories = useMemo(
     () => categories.filter((c) => c.type === "expense"),
@@ -201,7 +255,7 @@ function Categories() {
   }
 
   function handleAddCategory() {
-    setError("");
+    setFormError("");
     setEditingCategory(null);
     setFormData({
       name: "",
@@ -244,7 +298,7 @@ function Categories() {
 
     setShowForm(false);
     setEditingCategory(null);
-    setError("");
+    setFormError("");
     setFormData({
       name: "",
       type: "expense",
@@ -252,7 +306,7 @@ function Categories() {
   }
 
   function handleEditCategory(category) {
-    setError("");
+    setFormError("");
     setEditingCategory(category);
     setFormData({
       name: category.name,
@@ -261,72 +315,31 @@ function Categories() {
     setShowForm(true);
   }
 
-  async function handleSubmit(event) {
+  function handleSubmit(event) {
     event.preventDefault();
 
     if (submitting) {
       return;
     }
 
-    setError("");
+    setFormError("");
     const categoryName = formData.name.trim();
 
     if (!categoryName) {
-      setError("Category name is required.");
+      setFormError("Category name is required.");
       return;
     }
 
-    setSubmitting(true);
-
-    try {
-      if (editingCategory) {
-        await apiRequest(`/categories/${editingCategory._id}`, {
-          method: "PUT",
-          body: JSON.stringify({
-            name: categoryName,
-            type: formData.type,
-          }),
-        });
-
-        await loadCategories();
-        setShowForm(false);
-        setEditingCategory(null);
-        setFormData({ name: "", type: "expense" });
-        return;
-      }
-
-      const data = await apiRequest("/categories", {
-        method: "POST",
-        body: JSON.stringify({
-          name: categoryName,
-          type: formData.type,
-        }),
-      });
-
-      await loadCategories();
-
-      if (fromTransaction) {
-        returnToTransaction(data.category._id);
-        return;
-      }
-
-      if (fromBankImport) {
-        returnToBankImport(data.category._id);
-        return;
-      }
-
-      setShowForm(false);
-      setEditingCategory(null);
-      setFormData({ name: "", type: "expense" });
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setSubmitting(false);
-    }
+    saveCategoryMutation.mutate({
+      id: editingCategory?._id || null,
+      payload: {
+        name: categoryName,
+        type: formData.type,
+      },
+    });
   }
 
   function handleDeleteClick(category) {
-    setError("");
     setDeleteError("");
     setDeletingCategory(category);
     setShowDeleteModal(true);
@@ -342,27 +355,13 @@ function Categories() {
     setDeleteError("");
   }
 
-  async function handleDeleteCategory() {
+  function handleDeleteCategory() {
     if (!deletingCategory || deleting) {
       return;
     }
 
     setDeleteError("");
-    setDeleting(true);
-
-    try {
-      await apiRequest(`/categories/${deletingCategory._id}`, {
-        method: "DELETE",
-      });
-
-      await loadCategories();
-      setShowDeleteModal(false);
-      setDeletingCategory(null);
-    } catch (err) {
-      setDeleteError(err.message);
-    } finally {
-      setDeleting(false);
-    }
+    deleteCategoryMutation.mutate(deletingCategory._id);
   }
 
   function CustomPieTooltip({ active, payload }) {
@@ -458,10 +457,10 @@ function Categories() {
         </button>
       </div>
 
-      {error && !showForm && !showDeleteModal && (
+      {queryError && !showForm && !showDeleteModal && (
         <div className="form-error" role="alert">
           <AlertCircle size={16} />
-          <span>{error}</span>
+          <span>{queryError}</span>
         </div>
       )}
 
@@ -741,10 +740,10 @@ function Categories() {
               </p>
             </div>
 
-            {error && (
+            {formError && (
               <div className="form-error" role="alert">
                 <AlertCircle size={16} />
-                <span>{error}</span>
+                <span>{formError}</span>
               </div>
             )}
 

@@ -1,5 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Eye,
   EyeOff,
@@ -109,19 +110,11 @@ function readStoredUser() {
 
 function Profile() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { theme, setTheme } = useTheme();
 
-  const [userInfo, setUserInfo] = useState(() => {
-    const s = readStoredUser();
-    return {
-      name: s?.name || "",
-      email: s?.email || "",
-      createdAt: s?.createdAt || "",
-    };
-  });
   const [editingName, setEditingName] = useState(false);
   const [nameInput, setNameInput] = useState("");
-  const [nameSaving, setNameSaving] = useState(false);
   const [nameMessage, setNameMessage] = useState("");
   const [nameError, setNameError] = useState("");
 
@@ -139,32 +132,77 @@ function Profile() {
   const [showCurPw, setShowCurPw] = useState(false);
   const [showNewPw, setShowNewPw] = useState(false);
   const [showConfPw, setShowConfPw] = useState(false);
-  const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    let active = true;
-    apiRequest("/auth/me")
-      .then((res) => {
-        if (!active) return;
-        const u = res?.user || {
-          name: res?.name || "",
-          email: res?.email || "",
-          createdAt: res?.createdAt || "",
-        };
-        setUserInfo({
-          name: u.name || "",
-          email: u.email || "",
-          createdAt: u.createdAt || "",
-        });
-        localStorage.setItem("user", JSON.stringify(u));
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
+  const profileQuery = useQuery({
+    queryKey: ["profile"],
+    queryFn: async () => {
+      const res = await apiRequest("/auth/me");
+      const u = res?.user || {
+        name: res?.name || "",
+        email: res?.email || "",
+        createdAt: res?.createdAt || "",
+      };
+      localStorage.setItem("user", JSON.stringify(u));
+      return u;
+    },
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const storedUser = readStoredUser();
+  const userInfo = {
+    name: profileQuery.data?.name ?? storedUser?.name ?? "",
+    email: profileQuery.data?.email ?? storedUser?.email ?? "",
+    createdAt: profileQuery.data?.createdAt ?? storedUser?.createdAt ?? "",
+  };
+
+  const updateNameMutation = useMutation({
+    mutationFn: (trimmedName) =>
+      apiRequest("/auth/me", {
+        method: "PUT",
+        body: JSON.stringify({ name: trimmedName }),
+      }),
+    onSuccess: (res, trimmedName) => {
+      const updated = res?.user || {
+        ...userInfo,
+        name: res?.name || trimmedName,
+      };
+      localStorage.setItem("user", JSON.stringify(updated));
+      queryClient.invalidateQueries({ queryKey: ["profile"] });
+      setEditingName(false);
+      setNameMessage("Name updated successfully.");
+      setNameError("");
+    },
+    onError: (err) => {
+      setNameError(err.message || "Unable to update name.");
+    },
+  });
+
+  const changePasswordMutation = useMutation({
+    mutationFn: (payload) =>
+      apiRequest("/auth/change-password", {
+        method: "PUT",
+        body: JSON.stringify(payload),
+      }),
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["profile"] });
+      setMessage(data.message || "Password changed successfully.");
+      setError("");
+      setCurPw("");
+      setNewPw("");
+      setConfPw("");
+      setShowCurPw(false);
+      setShowNewPw(false);
+      setShowConfPw(false);
+    },
+    onError: (err) => {
+      setError(err.message || "Unable to change password.");
+    },
+  });
+
+  const nameSaving = updateNameMutation.isPending;
+  const loading = changePasswordMutation.isPending;
 
   function startEditName() {
     setNameMessage("");
@@ -173,7 +211,7 @@ function Profile() {
     setEditingName(true);
   }
 
-  async function handleSaveName(event) {
+  function handleSaveName(event) {
     event.preventDefault();
     setNameMessage("");
     setNameError("");
@@ -187,32 +225,7 @@ function Profile() {
       return;
     }
 
-    setNameSaving(true);
-    try {
-      const res = await apiRequest("/auth/me", {
-        method: "PUT",
-        body: JSON.stringify({ name: trimmed }),
-      });
-      const updated = res?.user || {
-        ...userInfo,
-        name: res?.name || trimmed,
-      };
-      setUserInfo({
-        name: updated.name || trimmed,
-        email: updated.email || userInfo.email,
-        createdAt: updated.createdAt || userInfo.createdAt,
-      });
-      localStorage.setItem("user", JSON.stringify(updated));
-      window.dispatchEvent(new Event("userUpdated"));
-      setEditingName(false);
-      setNameMessage("Name updated successfully.");
-    } catch (err) {
-      setNameError(
-        err.message || "Unable to update name."
-      );
-    } finally {
-      setNameSaving(false);
-    }
+    updateNameMutation.mutate(trimmed);
   }
 
   function handleToggleBudgetAlert() {
@@ -302,7 +315,7 @@ function Profile() {
     }
   }
 
-  async function handleChangePassword(event) {
+  function handleChangePassword(event) {
     event.preventDefault();
     setMessage("");
     setError("");
@@ -332,39 +345,15 @@ function Profile() {
       return;
     }
 
-    setLoading(true);
-    try {
-      const data = await apiRequest(
-        "/auth/change-password",
-        {
-          method: "PUT",
-          body: JSON.stringify({
-            currentPassword: curPw,
-            newPassword: newPw,
-            confirmPassword: confPw,
-          }),
-        }
-      );
-      setMessage(
-        data.message || "Password changed successfully."
-      );
-      setError("");
-      setCurPw("");
-      setNewPw("");
-      setConfPw("");
-      setShowCurPw(false);
-      setShowNewPw(false);
-      setShowConfPw(false);
-    } catch (err) {
-      setError(
-        err.message || "Unable to change password."
-      );
-    } finally {
-      setLoading(false);
-    }
+    changePasswordMutation.mutate({
+      currentPassword: curPw,
+      newPassword: newPw,
+      confirmPassword: confPw,
+    });
   }
 
   function handleLogout() {
+    queryClient.clear();
     localStorage.removeItem("token");
     localStorage.removeItem("user");
     navigate("/login", { replace: true });

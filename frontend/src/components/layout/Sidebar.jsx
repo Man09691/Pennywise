@@ -1,4 +1,5 @@
 import { NavLink, useNavigate } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   LayoutDashboard,
   ArrowLeftRight,
@@ -14,10 +15,12 @@ import { useTheme } from "../../context/ThemeContext";
 
 function Sidebar({ isOpen = false, onClose = () => {} }) {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { resolvedTheme, toggleTheme } = useTheme();
 
   function handleLogout() {
     onClose();
+    queryClient.clear();
     localStorage.removeItem("token");
     localStorage.removeItem("user");
     navigate("/login", { replace: true });

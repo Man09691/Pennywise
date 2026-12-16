@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Upload,
   Pencil,
@@ -16,19 +17,15 @@ import {
 import { apiRequest } from "../services/api";
 
 function Transactions() {
-  const [transactions, setTransactions] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const queryClient = useQueryClient();
 
   const [showForm, setShowForm] = useState(false);
   const [editingTransaction, setEditingTransaction] = useState(null);
-  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState("");
 
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [transactionToDelete, setTransactionToDelete] = useState(null);
-  const [deleting, setDeleting] = useState(false);
-
-  const [categories, setCategories] = useState([]);
+  const [deleteError, setDeleteError] = useState("");
 
   const now = new Date();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -64,6 +61,93 @@ function Transactions() {
     note: "",
   });
 
+  const transactionsQuery = useQuery({
+    queryKey: [
+      "transactions",
+      selectedMonth,
+      selectedYear,
+      selectedType,
+      selectedCategory,
+      selectedDate,
+    ],
+    queryFn: () =>
+      apiRequest("/transactions", {
+        cache: "no-store",
+      }),
+    staleTime: 30 * 1000,
+  });
+
+  const categoriesQuery = useQuery({
+    queryKey: ["categories"],
+    queryFn: () =>
+      apiRequest("/categories", {
+        cache: "no-store",
+      }),
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const transactions = useMemo(
+    () => transactionsQuery.data?.transactions || [],
+    [transactionsQuery.data],
+  );
+  const categories = useMemo(
+    () => categoriesQuery.data?.categories || [],
+    [categoriesQuery.data],
+  );
+  const loading = transactionsQuery.isLoading || categoriesQuery.isLoading;
+  const isError = transactionsQuery.isError || categoriesQuery.isError;
+  const queryError =
+    transactionsQuery.error?.message ||
+    categoriesQuery.error?.message ||
+    "";
+
+  const saveTransactionMutation = useMutation({
+    mutationFn: ({ id, transactionData }) =>
+      id
+        ? apiRequest(`/transactions/${id}`, {
+            method: "PUT",
+            body: JSON.stringify(transactionData),
+          })
+        : apiRequest("/transactions", {
+            method: "POST",
+            body: JSON.stringify(transactionData),
+          }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      queryClient.invalidateQueries({ queryKey: ["transactions"] });
+      queryClient.invalidateQueries({ queryKey: ["categories"] });
+      queryClient.invalidateQueries({ queryKey: ["budgets"] });
+      setShowForm(false);
+      resetForm();
+      setFormError("");
+    },
+    onError: (err) => {
+      setFormError(err.message);
+    },
+  });
+
+  const deleteTransactionMutation = useMutation({
+    mutationFn: (transactionId) =>
+      apiRequest(`/transactions/${transactionId}`, {
+        method: "DELETE",
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      queryClient.invalidateQueries({ queryKey: ["transactions"] });
+      queryClient.invalidateQueries({ queryKey: ["categories"] });
+      queryClient.invalidateQueries({ queryKey: ["budgets"] });
+      setShowDeleteModal(false);
+      setTransactionToDelete(null);
+      setDeleteError("");
+    },
+    onError: (err) => {
+      setDeleteError(err.message);
+    },
+  });
+
+  const submitting = saveTransactionMutation.isPending;
+  const deleting = deleteTransactionMutation.isPending;
+
   const availableYears = [];
   for (let year = now.getFullYear(); year >= now.getFullYear() - 5; year--) {
     availableYears.push(year);
@@ -97,67 +181,6 @@ function Transactions() {
     2,
     "0",
   )}-${String(monthEndDay).padStart(2, "0")}`;
-
-  function notifyTransactionsUpdated() {
-    window.dispatchEvent(new Event("transactionsUpdated"));
-  }
-
-  async function loadTransactions(showLoading = true) {
-    try {
-      if (showLoading) {
-        setLoading(true);
-      }
-
-      setError("");
-
-      const data = await apiRequest("/transactions", {
-        cache: "no-store",
-      });
-
-      setTransactions(data.transactions || []);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      if (showLoading) {
-        setLoading(false);
-      }
-    }
-  }
-
-  async function loadCategories() {
-    try {
-      const data = await apiRequest("/categories", {
-        cache: "no-store",
-      });
-
-      setCategories(data.categories || []);
-    } catch (err) {
-      setError(err.message);
-    }
-  }
-
-  useEffect(() => {
-    async function loadData() {
-      await Promise.all([loadTransactions(true), loadCategories()]);
-    }
-
-    loadData();
-  }, []);
-
-  useEffect(() => {
-    function handleTransactionsUpdated() {
-      loadTransactions(false);
-    }
-
-    window.addEventListener("transactionsUpdated", handleTransactionsUpdated);
-
-    return () => {
-      window.removeEventListener(
-        "transactionsUpdated",
-        handleTransactionsUpdated,
-      );
-    };
-  }, []);
 
   useEffect(() => {
     const monthFromUrl = Number(searchParams.get("month"));
@@ -203,7 +226,7 @@ function Transactions() {
       note: restoredFormData.note || "",
     });
 
-    setError("");
+    setFormError("");
     setShowForm(true);
 
     navigate("/transactions", {
@@ -290,12 +313,12 @@ function Transactions() {
 
   function handleAddTransaction() {
     resetForm();
-    setError("");
+    setFormError("");
     setShowForm(true);
   }
 
   function handleEditTransaction(transaction) {
-    setError("");
+    setFormError("");
     setEditingTransaction(transaction);
 
     setFormData({
@@ -347,41 +370,24 @@ function Transactions() {
       note: "",
     });
 
-    setError("");
+    setFormError("");
     setShowForm(true);
     setSearchParams({});
   }, [searchParams, setSearchParams]);
 
   function handleDeleteTransaction(transaction) {
-    setError("");
+    setDeleteError("");
     setTransactionToDelete(transaction);
     setShowDeleteModal(true);
   }
 
-  async function confirmDeleteTransaction() {
+  function confirmDeleteTransaction() {
     if (!transactionToDelete || deleting) {
       return;
     }
 
-    setDeleting(true);
-    setError("");
-
-    try {
-      await apiRequest(`/transactions/${transactionToDelete._id}`, {
-        method: "DELETE",
-      });
-
-      await loadTransactions(false);
-
-      setShowDeleteModal(false);
-      setTransactionToDelete(null);
-
-      notifyTransactionsUpdated();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setDeleting(false);
-    }
+    setDeleteError("");
+    deleteTransactionMutation.mutate(transactionToDelete._id);
   }
 
   function handleAddCategory() {
@@ -393,14 +399,14 @@ function Transactions() {
     });
   }
 
-  async function handleSubmit(event) {
+  function handleSubmit(event) {
     event.preventDefault();
 
     if (submitting) {
       return;
     }
 
-    setError("");
+    setFormError("");
 
     if (
       !formData.title.trim() ||
@@ -408,52 +414,31 @@ function Transactions() {
       !formData.category ||
       !formData.paymentMethod
     ) {
-      setError("Please fill in all required fields.");
+      setFormError("Please fill in all required fields.");
       return;
     }
 
     const amount = Number(formData.amount);
 
     if (!Number.isFinite(amount) || amount <= 0) {
-      setError("Please enter a valid amount greater than 0.");
+      setFormError("Please enter a valid amount greater than 0.");
       return;
     }
 
-    setSubmitting(true);
+    const transactionData = {
+      title: formData.title.trim(),
+      amount,
+      type: formData.type,
+      category: formData.category,
+      paymentMethod: formData.paymentMethod,
+      ...(formData.date ? { date: formData.date } : {}),
+      ...(formData.note.trim() ? { note: formData.note.trim() } : {}),
+    };
 
-    try {
-      const transactionData = {
-        title: formData.title.trim(),
-        amount,
-        type: formData.type,
-        category: formData.category,
-        paymentMethod: formData.paymentMethod,
-        ...(formData.date ? { date: formData.date } : {}),
-        ...(formData.note.trim() ? { note: formData.note.trim() } : {}),
-      };
-
-      if (editingTransaction) {
-        await apiRequest(`/transactions/${editingTransaction._id}`, {
-          method: "PUT",
-          body: JSON.stringify(transactionData),
-        });
-      } else {
-        await apiRequest("/transactions", {
-          method: "POST",
-          body: JSON.stringify(transactionData),
-        });
-      }
-
-      await loadTransactions(false);
-
-      setShowForm(false);
-      resetForm();
-      notifyTransactionsUpdated();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setSubmitting(false);
-    }
+    saveTransactionMutation.mutate({
+      id: editingTransaction?._id || null,
+      transactionData,
+    });
   }
 
   const filteredCategories = categories.filter(
@@ -477,7 +462,7 @@ function Transactions() {
 
     setShowForm(false);
     resetForm();
-    setError("");
+    setFormError("");
 
     const preservedParams = new URLSearchParams(searchParams);
     preservedParams.delete("add");
@@ -547,7 +532,7 @@ function Transactions() {
     );
   }
 
-  if (error && !showForm && !showDeleteModal) {
+  if (isError && !showForm && !showDeleteModal) {
     return (
       <div className="transactions-page">
         <div className="transactions-error-state">
@@ -555,10 +540,13 @@ function Transactions() {
             <Receipt size={24} />
           </div>
           <h2>Unable to load transactions</h2>
-          <p>{error}</p>
+          <p>{queryError}</p>
           <button
             type="button"
-            onClick={() => loadTransactions(true)}
+            onClick={() => {
+              transactionsQuery.refetch();
+              categoriesQuery.refetch();
+            }}
             className="btn-primary"
           >
             Try Again
@@ -913,10 +901,10 @@ function Transactions() {
               </p>
             </div>
 
-            {error && (
+            {formError && (
               <div className="form-error" role="alert">
                 <AlertCircle size={16} />
-                <span>{error}</span>
+                <span>{formError}</span>
               </div>
             )}
 
@@ -1118,10 +1106,10 @@ function Transactions() {
               This transaction will be removed from your ledger.
             </p>
 
-            {error && (
+            {deleteError && (
               <div className="form-error" role="alert">
                 <AlertCircle size={16} />
-                <span>{error}</span>
+                <span>{deleteError}</span>
               </div>
             )}
 
@@ -1133,7 +1121,7 @@ function Transactions() {
                   if (deleting) return;
                   setShowDeleteModal(false);
                   setTransactionToDelete(null);
-                  setError("");
+                  setDeleteError("");
                 }}
                 disabled={deleting}
               >

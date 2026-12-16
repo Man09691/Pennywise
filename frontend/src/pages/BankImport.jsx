@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Upload,
   FileText,
@@ -351,6 +352,7 @@ function automaticallyMapColumns(headers, bankProfile) {
 function BankImport() {
   const navigate = useNavigate();
   const location = useLocation();
+  const queryClient = useQueryClient();
 
   const fileInputRef = useRef(null);
 
@@ -409,8 +411,21 @@ function BankImport() {
   |--------------------------------------------------------------------------
   */
 
-  const [categories, setCategories] = useState([]);
-  const [loadingCategories, setLoadingCategories] = useState(false);
+  const categoriesQuery = useQuery({
+    queryKey: ["categories"],
+    queryFn: () => apiRequest("/categories"),
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const categories = useMemo(() => {
+    const response = categoriesQuery.data;
+    if (!response) return [];
+    return Array.isArray(response)
+      ? response
+      : response?.categories || response?.data || [];
+  }, [categoriesQuery.data]);
+
+  const loadingCategories = categoriesQuery.isLoading;
 
   /*
   |--------------------------------------------------------------------------
@@ -446,7 +461,6 @@ function BankImport() {
   |--------------------------------------------------------------------------
   */
 
-  const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState(null);
 
   /*
@@ -457,39 +471,55 @@ function BankImport() {
 
   const [error, setError] = useState("");
 
-  /*
-  |--------------------------------------------------------------------------
-  | LOAD CATEGORIES
-  |--------------------------------------------------------------------------
-  */
+  const displayError =
+    error ||
+    (categoriesQuery.isError
+      ? "Unable to load your Pennywise categories. Please refresh and try again."
+      : "");
 
-  async function loadCategories() {
-    try {
-      setLoadingCategories(true);
+  const importTransactionsMutation = useMutation({
+    mutationFn: (payload) =>
+      apiRequest("/transactions/import", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    onSuccess: (response) => {
+      queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      queryClient.invalidateQueries({ queryKey: ["transactions"] });
+      queryClient.invalidateQueries({ queryKey: ["categories"] });
+      queryClient.invalidateQueries({ queryKey: ["budgets"] });
 
-      const response = await apiRequest("/categories");
+      setImportResult({
+        success: true,
 
-      const loadedCategories = Array.isArray(response)
-        ? response
-        : response?.categories || response?.data || [];
+        insertedCount:
+          Number(response?.insertedCount) ||
+          Number(response?.count) ||
+          0,
 
-      setCategories(loadedCategories);
-    } catch (err) {
-      console.error("Unable to load categories:", err);
+        skippedCount: Number(response?.skippedCount) || 0,
 
-      setCategories([]);
+        message:
+          response?.message || "Transactions imported successfully.",
+      });
+    },
+    onError: (err) => {
+      console.error("Transaction import error:", err);
+
+      const backendMessage =
+        err?.message ||
+        err?.response?.data?.message ||
+        err?.data?.message ||
+        err?.error?.message;
 
       setError(
-        "Unable to load your Pennywise categories. Please refresh and try again.",
+        backendMessage ||
+          "Unable to import the transactions into Pennywise. Check the browser Network/Console for the server response.",
       );
-    } finally {
-      setLoadingCategories(false);
-    }
-  }
+    },
+  });
 
-  useEffect(() => {
-    loadCategories();
-  }, []);
+  const importing = importTransactionsMutation.isPending;
 
   /*
   |--------------------------------------------------------------------------
@@ -587,7 +617,7 @@ function BankImport() {
         | If a new category was created, reload categories first.
         */
 
-        await loadCategories();
+        await queryClient.refetchQueries({ queryKey: ["categories"] });
 
         /*
         | If Categories returned a newly created category,
@@ -633,7 +663,7 @@ function BankImport() {
     }
 
     restoreImport();
-  }, [location.state, categoryReturnHandled]);
+  }, [location.state, location.pathname, categoryReturnHandled, queryClient]);
 
   /*
   |--------------------------------------------------------------------------
@@ -668,7 +698,7 @@ function BankImport() {
       newCount: 0,
     });
 
-    setImporting(false);
+    importTransactionsMutation.reset();
     setImportResult(null);
 
     setAddingCategoryForRow(null);
@@ -2405,7 +2435,11 @@ function BankImport() {
   |--------------------------------------------------------------------------
   */
 
-  async function importTransactions() {
+  function importTransactions() {
+    if (importing) {
+      return;
+    }
+
     setError("");
     setImportResult(null);
 
@@ -2433,80 +2467,17 @@ function BankImport() {
       return;
     }
 
-    setImporting(true);
-
-    try {
-      const response =
-        await apiRequest(
-          "/transactions/import",
-          {
-            method: "POST",
-
-            body: JSON.stringify({
-              transactions:
-                normalizedRows.map(
-                  (row) => ({
-                    date: row.date,
-                    type: row.type,
-                    amount: row.amount,
-                    category:
-                      row.category,
-                    paymentMethod:
-                      row.paymentMethod ||
-                      "Bank",
-                    title:
-                      row.title ||
-                      "Imported Transaction",
-                    note:
-                      row.note || "",
-                  }),
-                ),
-            }),
-          },
-        );
-
-      setImportResult({
-        success: true,
-
-        insertedCount:
-          Number(
-            response?.insertedCount,
-          ) ||
-          Number(response?.count) ||
-          0,
-
-        skippedCount:
-          Number(
-            response?.skippedCount,
-          ) || 0,
-
-        message:
-          response?.message ||
-          "Transactions imported successfully.",
-      });
-
-      // Notify Dashboard and Transactions to refresh their data immediately.
-      window.dispatchEvent(new Event("transactionsUpdated"));
-    } catch (err) {
-      console.error(
-        "Transaction import error:",
-        err,
-      );
-
-      const backendMessage =
-        err?.message ||
-        err?.response?.data
-          ?.message ||
-        err?.data?.message ||
-        err?.error?.message;
-
-      setError(
-        backendMessage ||
-          "Unable to import the transactions into Pennywise. Check the browser Network/Console for the server response.",
-      );
-    } finally {
-      setImporting(false);
-    }
+    importTransactionsMutation.mutate({
+      transactions: normalizedRows.map((row) => ({
+        date: row.date,
+        type: row.type,
+        amount: row.amount,
+        category: row.category,
+        paymentMethod: row.paymentMethod || "Bank",
+        title: row.title || "Imported Transaction",
+        note: row.note || "",
+      })),
+    });
   }
 
   /*
@@ -2843,14 +2814,14 @@ function BankImport() {
               </div>
             )}
 
-            {error && (
+            {displayError && (
               <div className="bank-import-error">
                 <AlertCircle
                   size={17}
                 />
 
                 <span>
-                  {error}
+                  {displayError}
                 </span>
               </div>
             )}
@@ -3064,14 +3035,14 @@ function BankImport() {
               )}
             </div>
 
-            {error && (
+            {displayError && (
               <div className="bank-import-error">
                 <AlertCircle
                   size={17}
                 />
 
                 <span>
-                  {error}
+                  {displayError}
                 </span>
               </div>
             )}
@@ -3618,14 +3589,14 @@ function BankImport() {
               </div>
             )}
 
-            {error && (
+            {displayError && (
               <div className="bank-import-error">
                 <AlertCircle
                   size={17}
                 />
 
                 <span>
-                  {error}
+                  {displayError}
                 </span>
               </div>
             )}
@@ -3902,14 +3873,14 @@ function BankImport() {
               </div>
             )}
 
-            {error && (
+            {displayError && (
               <div className="bank-import-error">
                 <AlertCircle
                   size={17}
                 />
 
                 <span>
-                  {error}
+                  {displayError}
                 </span>
               </div>
             )}

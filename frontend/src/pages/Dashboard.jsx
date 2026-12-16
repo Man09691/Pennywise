@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState, useCallback } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Pencil,
   Trash2,
@@ -56,15 +57,9 @@ function DashboardTooltip({ active, payload, label }) {
 
 function Dashboard() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   const now = new Date();
-
-  const [summary, setSummary] = useState(null);
-  const [transactions, setTransactions] = useState([]);
-
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState("");
 
   const [selectedMonth, setSelectedMonth] = useState(
     `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`,
@@ -74,64 +69,45 @@ function Dashboard() {
 
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [transactionToDelete, setTransactionToDelete] = useState(null);
-  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
 
-  const [userName, setUserName] = useState(() => {
+  const cachedUserName = useMemo(() => {
     try {
       const saved = localStorage.getItem("user");
       return saved ? JSON.parse(saved)?.name || "" : "";
     } catch {
       return "";
     }
+  }, []);
+
+  const profileQuery = useQuery({
+    queryKey: ["profile"],
+    queryFn: async () => {
+      const res = await apiRequest("/auth/me");
+      if (res?.user) {
+        localStorage.setItem("user", JSON.stringify(res.user));
+      }
+      return res;
+    },
+    staleTime: 5 * 60 * 1000,
   });
 
-  useEffect(() => {
-    let active = true;
-    async function loadUserName() {
-      try {
-        const res = await apiRequest("/auth/me");
-        const freshName = res?.name || res?.user?.name || "";
-        if (active && freshName) {
-          setUserName(freshName);
-          if (res?.user) {
-            localStorage.setItem("user", JSON.stringify(res.user));
-          }
-        }
-      } catch {
-        // Keep cached name on transient failure
-      }
-    }
-    loadUserName();
-    function handleUserUpdated() {
-      try {
-        const saved = localStorage.getItem("user");
-        setUserName(saved ? JSON.parse(saved)?.name || "" : "");
-      } catch {
-        // Ignore storage read error
-      }
-    }
-    window.addEventListener("userUpdated", handleUserUpdated);
-    return () => {
-      active = false;
-      window.removeEventListener("userUpdated", handleUserUpdated);
-    };
-  }, []);
+  const userName =
+    profileQuery.data?.name ||
+    profileQuery.data?.user?.name ||
+    cachedUserName;
 
   const availableYears = [];
   for (let year = now.getFullYear(); year >= now.getFullYear() - 5; year--) {
     availableYears.push(year);
   }
 
-  const loadDashboard = useCallback(async (showLoader = false) => {
-    try {
-      setError("");
+  const selectedYear = Number(selectedMonth.split("-")[0]);
+  const selectedMonthNumber = Number(selectedMonth.split("-")[1]);
 
-      if (showLoader) {
-        setLoading(true);
-      } else {
-        setRefreshing(true);
-      }
-
+  const dashboardQuery = useQuery({
+    queryKey: ["dashboard", selectedMonthNumber, selectedYear],
+    queryFn: async () => {
       const token = localStorage.getItem("token");
 
       const [summaryData, transactionData] = await Promise.all([
@@ -141,62 +117,44 @@ function Dashboard() {
         }),
       ]);
 
-      setSummary(summaryData.summary);
-      setTransactions(transactionData.transactions || []);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
+      return {
+        summary: summaryData.summary,
+        transactions: transactionData.transactions || [],
+      };
+    },
+    staleTime: 30 * 1000,
+  });
 
-  useEffect(() => {
-    loadDashboard(true);
-  }, [loadDashboard]);
+  const summary = dashboardQuery.data?.summary ?? null;
+  const transactions = useMemo(
+    () => dashboardQuery.data?.transactions || [],
+    [dashboardQuery.data],
+  );
+  const loading = dashboardQuery.isLoading;
+  const refreshing = dashboardQuery.isFetching && !dashboardQuery.isLoading;
+  const isError = dashboardQuery.isError;
+  const queryError = dashboardQuery.error?.message || "";
 
-  useEffect(() => {
-    function handleTransactionsUpdated() {
-      loadDashboard(false);
-    }
+  const deleteTransactionMutation = useMutation({
+    mutationFn: (transactionId) =>
+      apiRequest(`/transactions/${transactionId}`, {
+        method: "DELETE",
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      queryClient.invalidateQueries({ queryKey: ["transactions"] });
+      queryClient.invalidateQueries({ queryKey: ["categories"] });
+      queryClient.invalidateQueries({ queryKey: ["budgets"] });
+      setShowDeleteModal(false);
+      setTransactionToDelete(null);
+      setDeleteError("");
+    },
+    onError: (err) => {
+      setDeleteError(err.message);
+    },
+  });
 
-    window.addEventListener("transactionsUpdated", handleTransactionsUpdated);
-    return () => {
-      window.removeEventListener(
-        "transactionsUpdated",
-        handleTransactionsUpdated,
-      );
-    };
-  }, [loadDashboard]);
-
-  useEffect(() => {
-    function handleFocus() {
-      loadDashboard(false);
-    }
-
-    function handleVisibilityChange() {
-      if (document.visibilityState === "visible") {
-        loadDashboard(false);
-      }
-    }
-
-    function handlePageShow() {
-      loadDashboard(false);
-    }
-
-    window.addEventListener("focus", handleFocus);
-    window.addEventListener("pageshow", handlePageShow);
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-
-    return () => {
-      window.removeEventListener("focus", handleFocus);
-      window.removeEventListener("pageshow", handlePageShow);
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-    };
-  }, [loadDashboard]);
-
-  const selectedYear = Number(selectedMonth.split("-")[0]);
-  const selectedMonthNumber = Number(selectedMonth.split("-")[1]);
+  const deleting = deleteTransactionMutation.isPending;
 
   const monthName = new Date(
     selectedYear,
@@ -288,7 +246,7 @@ function Dashboard() {
   }, [monthlyTransactions, transactionType]);
 
   function handleDeleteTransaction(transaction) {
-    setError("");
+    setDeleteError("");
     setTransactionToDelete(transaction);
     setShowDeleteModal(true);
   }
@@ -300,41 +258,16 @@ function Dashboard() {
 
     setShowDeleteModal(false);
     setTransactionToDelete(null);
-    setError("");
+    setDeleteError("");
   }
 
-  async function confirmDeleteTransaction() {
+  function confirmDeleteTransaction() {
     if (!transactionToDelete || deleting) {
       return;
     }
 
-    setDeleting(true);
-    setError("");
-
-    try {
-      await apiRequest(`/transactions/${transactionToDelete._id}`, {
-        method: "DELETE",
-      });
-
-      setTransactions((previousTransactions) =>
-        previousTransactions.filter(
-          (transaction) => transaction._id !== transactionToDelete._id,
-        ),
-      );
-
-      const token = localStorage.getItem("token");
-      const summaryData = await getDashboardSummary(token);
-      setSummary(summaryData.summary);
-
-      setShowDeleteModal(false);
-      setTransactionToDelete(null);
-
-      window.dispatchEvent(new Event("transactionsUpdated"));
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setDeleting(false);
-    }
+    setDeleteError("");
+    deleteTransactionMutation.mutate(transactionToDelete._id);
   }
 
   function handleEditTransaction(transactionId) {
@@ -468,7 +401,7 @@ function Dashboard() {
     );
   }
 
-  if (error && !showDeleteModal) {
+  if (isError && !showDeleteModal) {
     return (
       <div className="dashboard-error">
         <div className="dashboard-error-card">
@@ -476,11 +409,11 @@ function Dashboard() {
             <AlertCircle size={24} />
           </div>
           <h2>Unable to load dashboard</h2>
-          <p>{error}</p>
+          <p>{queryError}</p>
           <button
             type="button"
             className="btn-primary"
-            onClick={() => loadDashboard(true)}
+            onClick={() => dashboardQuery.refetch()}
           >
             Try Again
           </button>
@@ -869,7 +802,7 @@ function Dashboard() {
               This transaction will be removed from your ledger.
             </p>
 
-            {error && <p className="form-error">{error}</p>}
+            {deleteError && <p className="form-error">{deleteError}</p>}
 
             <div className="delete-modal-actions">
               <button
