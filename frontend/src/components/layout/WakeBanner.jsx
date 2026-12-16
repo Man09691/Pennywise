@@ -38,18 +38,7 @@ export default function WakeBanner() {
   if (!waking) return null;
 
   return (
-    <div
-      role="status"
-      style={{
-        background: "#fef3c7",
-        color: "#92400e",
-        padding: "8px 16px",
-        textAlign: "center",
-        fontSize: "14px",
-        fontWeight: 500,
-        borderBottom: "1px solid #fcd34d",
-      }}
-    >
+    <div role="status" className="wake-banner">
       Waking up the server, about 1 minute
     </div>
   );

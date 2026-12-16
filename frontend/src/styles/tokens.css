@@ -1,0 +1,149 @@
+/* =========================================================
+   PENNYWISE DESIGN TOKENS
+   Calm, trustworthy personal finance system (Mercury / Linear)
+   ========================================================= */
+
+:root {
+  /* Typography (3 families max) */
+  --font-heading: "Sora", system-ui, -apple-system, sans-serif;
+  --font-sans: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Light Theme Palette */
+  --color-bg: #FAF8F3;
+  --color-surface: #FFFFFF;
+  --color-surface-subtle: #F3EFE6;
+  --color-surface-hover: #F6F3EB;
+
+  --color-text: #17211B;
+  --color-text-muted: #5E6B62;
+  --color-border: #E6E1D5;
+  --color-border-strong: #D5CEBE;
+
+  --color-primary: #0E6B4F;
+  --color-primary-hover: #0A513C;
+  --color-primary-contrast: #FFFFFF;
+  --color-primary-soft: rgba(14, 107, 79, 0.10);
+  --color-primary-ring: rgba(14, 107, 79, 0.22);
+
+  --color-accent: #E8A020;
+  --color-accent-text: #8A5B08;
+  --color-accent-soft: rgba(232, 160, 32, 0.14);
+
+  --color-success: #15803D;
+  --color-success-soft: rgba(21, 128, 61, 0.10);
+
+  --color-danger: #DC2626;
+  --color-danger-hover: #B91C1C;
+  --color-danger-soft: rgba(220, 38, 38, 0.09);
+
+  /* Chart Palette (emerald, amber, muted grey, red only) */
+  --chart-emerald-1: #0E6B4F;
+  --chart-emerald-2: #15803D;
+  --chart-emerald-3: #3DBE8A;
+  --chart-amber-1: #E8A020;
+  --chart-amber-2: #C27E0E;
+  --chart-grey-1: #5E6B62;
+  --chart-grey-2: #9AA8A0;
+  --chart-grey-3: #CBD2CD;
+  --chart-red-1: #DC2626;
+  --chart-red-2: #B91C1C;
+  --chart-grid: #E6E1D5;
+  --chart-cursor: rgba(14, 107, 79, 0.05);
+
+  /* Aliases for backward compatibility */
+  --color-background: var(--color-bg);
+  --color-text-secondary: var(--color-text-muted);
+  --color-primary-dark: var(--color-primary-hover);
+  --color-warning: var(--color-accent);
+  --font-family: var(--font-sans);
+
+  /* Spacing (8px system) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+
+  /* Radii */
+  --radius-sm: 8px;
+  --radius-control: 10px;
+  --radius-md: 12px;
+  --radius-card: 16px;
+  --radius-pill: 999px;
+
+  /* Shadows (soft, subtle — no thick shadows) */
+  --shadow-card: 0 1px 2px rgba(23, 33, 27, 0.04), 0 4px 12px rgba(23, 33, 27, 0.04);
+  --shadow-sm: var(--shadow-card);
+  --shadow-md: 0 4px 16px rgba(23, 33, 27, 0.08);
+  --shadow-lg: 0 12px 32px rgba(23, 33, 27, 0.12);
+  --shadow-modal: 0 16px 40px rgba(23, 33, 27, 0.16);
+
+  /* Layout */
+  --sidebar-width: 256px;
+  --topbar-height: 60px;
+
+  /* Overlays & skeleton */
+  --backdrop-overlay: rgba(14, 19, 15, 0.45);
+  --skeleton-base: #EDE8DC;
+  --skeleton-highlight: #F7F4EC;
+
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --color-bg: #0E130F;
+  --color-surface: #171E19;
+  --color-surface-subtle: #1D2620;
+  --color-surface-hover: #212B25;
+
+  --color-text: #EDEFEA;
+  --color-text-muted: #9AA8A0;
+  --color-border: #26302A;
+  --color-border-strong: #334038;
+
+  --color-primary: #3DBE8A;
+  --color-primary-hover: #32A878;
+  --color-primary-contrast: #08150E;
+  --color-primary-soft: rgba(61, 190, 138, 0.14);
+  --color-primary-ring: rgba(61, 190, 138, 0.28);
+
+  --color-accent: #F0B23E;
+  --color-accent-text: #F0B23E;
+  --color-accent-soft: rgba(240, 178, 62, 0.15);
+
+  --color-success: #3DBE8A;
+  --color-success-soft: rgba(61, 190, 138, 0.14);
+
+  --color-danger: #EF4444;
+  --color-danger-hover: #DC2626;
+  --color-danger-soft: rgba(239, 68, 68, 0.14);
+
+  /* Chart Palette on dark */
+  --chart-emerald-1: #3DBE8A;
+  --chart-emerald-2: #249166;
+  --chart-emerald-3: #6CD4A9;
+  --chart-amber-1: #F0B23E;
+  --chart-amber-2: #D49422;
+  --chart-grey-1: #9AA8A0;
+  --chart-grey-2: #68766E;
+  --chart-grey-3: #3D4942;
+  --chart-red-1: #EF4444;
+  --chart-red-2: #DC2626;
+  --chart-grid: #26302A;
+  --chart-cursor: rgba(61, 190, 138, 0.06);
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.28), 0 4px 12px rgba(0, 0, 0, 0.20);
+  --shadow-md: 0 6px 20px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 14px 36px rgba(0, 0, 0, 0.45);
+  --shadow-modal: 0 20px 48px rgba(0, 0, 0, 0.55);
+
+  --backdrop-overlay: rgba(0, 0, 0, 0.65);
+  --skeleton-base: #1D2620;
+  --skeleton-highlight: #26322B;
+
+  color-scheme: dark;
+}

@@ -6,7 +6,7 @@ import {
   Navigate,
   useLocation,
 } from "react-router-dom";
-import { Menu } from "lucide-react";
+import { Menu, Sun, Moon } from "lucide-react";
 
 import Auth from "./pages/auth/Auth";
 import Dashboard from "./pages/Dashboard";
@@ -19,7 +19,7 @@ import BankImport from "./pages/BankImport";
 import ProtectedRoute from "./components/ProtectedRoute";
 import Sidebar from "./components/layout/Sidebar";
 import PublicRoute from "./components/PublicRoute";
-import { ThemeProvider } from "./context/ThemeContext";
+import { ThemeProvider, useTheme } from "./context/ThemeContext";
 import WakeBanner from "./components/layout/WakeBanner";
 
 import Assistant from "./components/assistant/Assistant";
@@ -27,10 +27,13 @@ import Assistant from "./components/assistant/Assistant";
 function AppLayout({ children }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const { pathname } = useLocation();
+  const { resolvedTheme, toggleTheme } = useTheme();
 
   useEffect(() => {
     setMenuOpen(false);
   }, [pathname]);
+
+  const isDark = resolvedTheme === "dark";
 
   return (
     <div className="app-layout">
@@ -45,19 +48,31 @@ function AppLayout({ children }) {
 
       <main className="main-content">
         <header className="mobile-topbar">
+          <div className="mobile-topbar-left">
+            <button
+              type="button"
+              className="mobile-menu-btn"
+              aria-label="Open menu"
+              onClick={() => setMenuOpen(true)}
+            >
+              <Menu size={20} />
+            </button>
+
+            <div className="mobile-topbar-brand">
+              <img src="/favicon.svg" alt="" width="20" height="20" />
+              <span>Pennywise</span>
+            </div>
+          </div>
+
           <button
             type="button"
-            className="mobile-menu-btn"
-            aria-label="Open menu"
-            onClick={() => setMenuOpen(true)}
+            className="mobile-theme-btn"
+            onClick={toggleTheme}
+            aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+            title={isDark ? "Light mode" : "Dark mode"}
           >
-            <Menu size={22} />
+            {isDark ? <Sun size={18} /> : <Moon size={18} />}
           </button>
-
-          <div className="mobile-topbar-brand">
-            <img src="/favicon.svg" alt="Rs" width="24" height="24" />
-            <span>Pennywise</span>
-          </div>
         </header>
 
         <div className="page-content">{children}</div>
@@ -84,10 +99,6 @@ function App() {
       <WakeBanner />
       <BrowserRouter>
         <Routes>
-          {/* ========================================
-              PUBLIC AUTH PAGE
-              ======================================== */}
-
           <Route path="/" element={<HomeRedirect />} />
 
           <Route
@@ -141,10 +152,6 @@ function App() {
             }
           />
 
-          {/* ========================================
-              PROTECTED APPLICATION PAGES
-              ======================================== */}
-
           <Route
             path="/dashboard"
             element={
@@ -177,10 +184,6 @@ function App() {
               </ProtectedRoute>
             }
           />
-
-          {/* ========================================
-              UNKNOWN ROUTES
-              ======================================== */}
 
           <Route path="*" element={<Navigate to="/login" replace />} />
         </Routes>

@@ -2,12 +2,6 @@ import { useEffect, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
   Upload,
-  // your existing icons...
-} from "lucide-react";
-
-import { apiRequest } from "../services/api";
-
-import {
   Pencil,
   Trash2,
   CalendarDays,
@@ -16,94 +10,35 @@ import {
   ChevronDown,
   Filter,
   Receipt,
-  Wallet,
+  AlertCircle,
 } from "lucide-react";
 
+import { apiRequest } from "../services/api";
+
 function Transactions() {
-  // ==================================================
-  // TRANSACTIONS
-  // ==================================================
-
   const [transactions, setTransactions] = useState([]);
-
   const [loading, setLoading] = useState(true);
-
   const [error, setError] = useState("");
 
-  // ==================================================
-  // FORM
-  // ==================================================
-
   const [showForm, setShowForm] = useState(false);
-
   const [editingTransaction, setEditingTransaction] = useState(null);
-
   const [submitting, setSubmitting] = useState(false);
 
-  // ==================================================
-  // DELETE
-  // ==================================================
-
   const [showDeleteModal, setShowDeleteModal] = useState(false);
-
   const [transactionToDelete, setTransactionToDelete] = useState(null);
-
   const [deleting, setDeleting] = useState(false);
-
-  // ==================================================
-  // CATEGORIES
-  // ==================================================
 
   const [categories, setCategories] = useState([]);
 
-  // ==================================================
-  // CURRENT DATE
-  // ==================================================
-
   const now = new Date();
-
-  // ==================================================
-  // SEARCH PARAMS
-  // ==================================================
-
   const [searchParams, setSearchParams] = useSearchParams();
-
   const navigate = useNavigate();
-
   const location = useLocation();
 
-  // ==================================================
-  // URL FILTER VALUES
-  // ==================================================
-
-  /*
-   * Budget page sends:
-   *
-   * month
-   * year
-   * category
-   * type
-   *
-   * Example:
-   *
-   * /transactions?
-   * month=8
-   * &year=2026
-   * &category=123
-   * &type=expense
-   */
-
   const urlMonth = Number(searchParams.get("month"));
-
   const urlYear = Number(searchParams.get("year"));
-
   const urlCategory = searchParams.get("category") || "";
-
   const urlType = searchParams.get("type") || "";
-
-  // ==================================================
-  // TRANSACTION FILTERS
-  // ==================================================
 
   const [selectedMonth, setSelectedMonth] = useState(
     urlMonth >= 1 && urlMonth <= 12 ? urlMonth : now.getMonth() + 1,
@@ -116,31 +51,8 @@ function Transactions() {
   );
 
   const [selectedDate, setSelectedDate] = useState("");
-
-  /*
-   * NEW:
-   *
-   * Category filter.
-   *
-   * This gets populated automatically when
-   * opening Transactions from Budget.
-   */
-
   const [selectedCategory, setSelectedCategory] = useState(urlCategory);
-
-  /*
-   * NEW:
-   *
-   * Transaction type filter.
-   *
-   * Budget sends "expense".
-   */
-
   const [selectedType, setSelectedType] = useState(urlType);
-
-  // ==================================================
-  // FORM DATA
-  // ==================================================
 
   const [formData, setFormData] = useState({
     title: "",
@@ -152,19 +64,10 @@ function Transactions() {
     note: "",
   });
 
-  // ==================================================
-  // AVAILABLE YEARS
-  // ==================================================
-
   const availableYears = [];
-
   for (let year = now.getFullYear(); year >= now.getFullYear() - 5; year--) {
     availableYears.push(year);
   }
-
-  // ==================================================
-  // MONTH NAMES
-  // ==================================================
 
   const monthNames = [
     "January",
@@ -181,15 +84,7 @@ function Transactions() {
     "December",
   ];
 
-  // ==================================================
-  // SELECTED MONTH NAME
-  // ==================================================
-
   const selectedMonthName = monthNames[selectedMonth - 1];
-
-  // ==================================================
-  // MONTH START / END
-  // ==================================================
 
   const monthStartDate = `${selectedYear}-${String(selectedMonth).padStart(
     2,
@@ -203,17 +98,9 @@ function Transactions() {
     "0",
   )}-${String(monthEndDay).padStart(2, "0")}`;
 
-  // ==================================================
-  // NOTIFY DASHBOARD
-  // ==================================================
-
   function notifyTransactionsUpdated() {
     window.dispatchEvent(new Event("transactionsUpdated"));
   }
-
-  // ==================================================
-  // LOAD TRANSACTIONS
-  // ==================================================
 
   async function loadTransactions(showLoading = true) {
     try {
@@ -228,18 +115,14 @@ function Transactions() {
       });
 
       setTransactions(data.transactions || []);
-    } catch (error) {
-      setError(error.message);
+    } catch (err) {
+      setError(err.message);
     } finally {
       if (showLoading) {
         setLoading(false);
       }
     }
   }
-
-  // ==================================================
-  // LOAD CATEGORIES
-  // ==================================================
 
   async function loadCategories() {
     try {
@@ -248,14 +131,10 @@ function Transactions() {
       });
 
       setCategories(data.categories || []);
-    } catch (error) {
-      setError(error.message);
+    } catch (err) {
+      setError(err.message);
     }
   }
-
-  // ==================================================
-  // INITIAL LOAD
-  // ==================================================
 
   useEffect(() => {
     async function loadData() {
@@ -264,10 +143,6 @@ function Transactions() {
 
     loadData();
   }, []);
-
-  // ==================================================
-  // RELOAD WHEN TRANSACTIONS CHANGE ELSEWHERE
-  // ==================================================
 
   useEffect(() => {
     function handleTransactionsUpdated() {
@@ -284,23 +159,10 @@ function Transactions() {
     };
   }, []);
 
-  // ==================================================
-  // APPLY URL FILTERS
-  // ==================================================
-
-  /*
-   * This effect makes sure that whenever we
-   * navigate from Budget -> Transactions,
-   * the correct filters are applied.
-   */
-
   useEffect(() => {
     const monthFromUrl = Number(searchParams.get("month"));
-
     const yearFromUrl = Number(searchParams.get("year"));
-
     const categoryFromUrl = searchParams.get("category") || "";
-
     const typeFromUrl = searchParams.get("type") || "";
 
     if (monthFromUrl >= 1 && monthFromUrl <= 12) {
@@ -315,22 +177,12 @@ function Transactions() {
     }
 
     setSelectedCategory(categoryFromUrl);
-
     setSelectedType(typeFromUrl);
-
-    /*
-     * When category/month/year comes
-     * from Budget, clear specific date.
-     */
 
     if (monthFromUrl || yearFromUrl || categoryFromUrl) {
       setSelectedDate("");
     }
   }, [searchParams]);
-
-  // ==================================================
-  // RESTORE FORM FROM CATEGORIES
-  // ==================================================
 
   useEffect(() => {
     const restoredFormData = location.state?.transactionFormData;
@@ -360,15 +212,7 @@ function Transactions() {
     });
   }, [location.state, navigate]);
 
-  // ==================================================
-  // FILTER TRANSACTIONS
-  // ==================================================
-
   const filteredTransactions = transactions.filter((transaction) => {
-    // --------------------------------------------
-    // DATE CHECK
-    // --------------------------------------------
-
     if (!transaction.date) {
       return false;
     }
@@ -379,33 +223,17 @@ function Transactions() {
       return false;
     }
 
-    // --------------------------------------------
-    // MONTH
-    // --------------------------------------------
-
     if (transactionDate.getMonth() + 1 !== selectedMonth) {
       return false;
     }
-
-    // --------------------------------------------
-    // YEAR
-    // --------------------------------------------
 
     if (transactionDate.getFullYear() !== selectedYear) {
       return false;
     }
 
-    // --------------------------------------------
-    // TYPE
-    // --------------------------------------------
-
     if (selectedType && transaction.type !== selectedType) {
       return false;
     }
-
-    // --------------------------------------------
-    // CATEGORY
-    // --------------------------------------------
 
     if (selectedCategory) {
       const transactionCategoryId =
@@ -415,10 +243,6 @@ function Transactions() {
         return false;
       }
     }
-
-    // --------------------------------------------
-    // SPECIFIC DATE
-    // --------------------------------------------
 
     if (!selectedDate) {
       return true;
@@ -437,17 +261,9 @@ function Transactions() {
     );
   });
 
-  // ==================================================
-  // SORT
-  // ==================================================
-
   const sortedTransactions = [...filteredTransactions].sort(
     (a, b) => new Date(b.date) - new Date(a.date),
   );
-
-  // ==================================================
-  // HANDLE INPUT CHANGE
-  // ==================================================
 
   function handleChange(event) {
     const { name, value } = event.target;
@@ -457,10 +273,6 @@ function Transactions() {
       [name]: value,
     }));
   }
-
-  // ==================================================
-  // RESET FORM
-  // ==================================================
 
   function resetForm() {
     setFormData({
@@ -476,24 +288,14 @@ function Transactions() {
     setEditingTransaction(null);
   }
 
-  // ==================================================
-  // ADD TRANSACTION
-  // ==================================================
-
   function handleAddTransaction() {
     resetForm();
-
     setError("");
     setShowForm(true);
   }
 
-  // ==================================================
-  // EDIT TRANSACTION
-  // ==================================================
-
   function handleEditTransaction(transaction) {
     setError("");
-
     setEditingTransaction(transaction);
 
     setFormData({
@@ -511,10 +313,6 @@ function Transactions() {
     setShowForm(true);
   }
 
-  // ==================================================
-  // AUTOMATIC EDIT FROM DASHBOARD
-  // ==================================================
-
   useEffect(() => {
     const editId = searchParams.get("edit");
 
@@ -526,14 +324,9 @@ function Transactions() {
 
     if (transaction) {
       handleEditTransaction(transaction);
-
       setSearchParams({});
     }
   }, [transactions, searchParams, setSearchParams]);
-
-  // ==================================================
-  // AUTOMATIC ADD FROM DASHBOARD
-  // ==================================================
 
   useEffect(() => {
     const addTransaction = searchParams.get("add");
@@ -556,25 +349,14 @@ function Transactions() {
 
     setError("");
     setShowForm(true);
-
     setSearchParams({});
   }, [searchParams, setSearchParams]);
 
-  // ==================================================
-  // DELETE TRANSACTION
-  // ==================================================
-
   function handleDeleteTransaction(transaction) {
     setError("");
-
     setTransactionToDelete(transaction);
-
     setShowDeleteModal(true);
   }
-
-  // ==================================================
-  // CONFIRM DELETE
-  // ==================================================
 
   async function confirmDeleteTransaction() {
     if (!transactionToDelete || deleting) {
@@ -592,20 +374,15 @@ function Transactions() {
       await loadTransactions(false);
 
       setShowDeleteModal(false);
-
       setTransactionToDelete(null);
 
       notifyTransactionsUpdated();
-    } catch (error) {
-      setError(error.message);
+    } catch (err) {
+      setError(err.message);
     } finally {
       setDeleting(false);
     }
   }
-
-  // ==================================================
-  // ADD CATEGORY
-  // ==================================================
 
   function handleAddCategory() {
     navigate("/categories", {
@@ -615,10 +392,6 @@ function Transactions() {
       },
     });
   }
-
-  // ==================================================
-  // SUBMIT TRANSACTION
-  // ==================================================
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -636,15 +409,13 @@ function Transactions() {
       !formData.paymentMethod
     ) {
       setError("Please fill in all required fields.");
-
       return;
     }
 
     const amount = Number(formData.amount);
 
     if (!Number.isFinite(amount) || amount <= 0) {
-      setError("Please enter a valid amount.");
-
+      setError("Please enter a valid amount greater than 0.");
       return;
     }
 
@@ -653,26 +424,12 @@ function Transactions() {
     try {
       const transactionData = {
         title: formData.title.trim(),
-
         amount,
-
         type: formData.type,
-
         category: formData.category,
-
         paymentMethod: formData.paymentMethod,
-
-        ...(formData.date
-          ? {
-              date: formData.date,
-            }
-          : {}),
-
-        ...(formData.note.trim()
-          ? {
-              note: formData.note.trim(),
-            }
-          : {}),
+        ...(formData.date ? { date: formData.date } : {}),
+        ...(formData.note.trim() ? { note: formData.note.trim() } : {}),
       };
 
       if (editingTransaction) {
@@ -690,35 +447,22 @@ function Transactions() {
       await loadTransactions(false);
 
       setShowForm(false);
-
       resetForm();
-
-      /*
-       * IMPORTANT:
-       *
-       * Don't destroy the Budget filters
-       * if user came from Budget.
-       */
-
       notifyTransactionsUpdated();
-    } catch (error) {
-      setError(error.message);
+    } catch (err) {
+      setError(err.message);
     } finally {
       setSubmitting(false);
     }
   }
 
-  // ==================================================
-  // FILTER CATEGORIES BY TYPE
-  // ==================================================
-
   const filteredCategories = categories.filter(
     (category) => category.type === formData.type,
   );
 
-  // ==================================================
-  // SELECTED CATEGORY NAME
-  // ==================================================
+  const filterDropdownCategories = categories.filter((category) =>
+    selectedType ? category.type === selectedType : true,
+  );
 
   const selectedCategoryObject = categories.find(
     (category) => category._id === selectedCategory,
@@ -726,62 +470,31 @@ function Transactions() {
 
   const selectedCategoryName = selectedCategoryObject?.name;
 
-  // ==================================================
-  // CLOSE FORM
-  // ==================================================
-
   function closeForm() {
     if (submitting) {
       return;
     }
 
     setShowForm(false);
-
     resetForm();
-
     setError("");
 
-    /*
-     * Preserve URL filters if we came from
-     * Budget.
-     *
-     * Only remove "add" and "edit".
-     */
-
     const preservedParams = new URLSearchParams(searchParams);
-
     preservedParams.delete("add");
-
     preservedParams.delete("edit");
-
     setSearchParams(preservedParams);
   }
-
-  // ==================================================
-  // CLEAR DATE
-  // ==================================================
 
   function clearDateFilter() {
     setSelectedDate("");
   }
 
-  // ==================================================
-  // CLEAR CATEGORY FILTER
-  // ==================================================
-
   function clearCategoryFilter() {
     setSelectedCategory("");
-
     const params = new URLSearchParams(searchParams);
-
     params.delete("category");
-
     setSearchParams(params);
   }
-
-  // ==================================================
-  // FORMAT SELECTED DATE
-  // ==================================================
 
   function getFormattedSelectedDate() {
     if (!selectedDate) {
@@ -801,44 +514,31 @@ function Transactions() {
     });
   }
 
-  // ==================================================
-  // LOADING
-  // ==================================================
-
   if (loading) {
     return (
       <div className="transactions-page">
         <div className="transactions-header-skeleton">
           <div className="skeleton-text skeleton-title" />
-
           <div className="skeleton-button" />
         </div>
 
         <div className="transaction-filter-card skeleton-filter">
           <div className="skeleton-text skeleton-subtitle" />
-
           <div className="skeleton-filters">
             <div className="skeleton-select" />
-
             <div className="skeleton-select" />
-
             <div className="skeleton-select" />
           </div>
         </div>
 
         <div className="transactions-list-card skeleton-list">
-          {Array.from({
-            length: 5,
-          }).map((_, i) => (
+          {Array.from({ length: 5 }).map((_, i) => (
             <div key={i} className="skeleton-transaction-item">
               <div className="skeleton-icon" />
-
               <div className="skeleton-details">
                 <div className="skeleton-text skeleton-line-short" />
-
                 <div className="skeleton-text skeleton-line-long" />
               </div>
-
               <div className="skeleton-amount" />
             </div>
           ))}
@@ -847,26 +547,19 @@ function Transactions() {
     );
   }
 
-  // ==================================================
-  // ERROR STATE
-  // ==================================================
-
   if (error && !showForm && !showDeleteModal) {
     return (
       <div className="transactions-page">
         <div className="transactions-error-state">
-          <div className="error-icon-wrapper">
-            <Receipt size={40} />
+          <div className="empty-state-icon">
+            <Receipt size={24} />
           </div>
-
-          <h2>Something went wrong</h2>
-
+          <h2>Unable to load transactions</h2>
           <p>{error}</p>
-
           <button
             type="button"
             onClick={() => loadTransactions(true)}
-            className="retry-button"
+            className="btn-primary"
           >
             Try Again
           </button>
@@ -875,80 +568,64 @@ function Transactions() {
     );
   }
 
-  // ==================================================
-  // UI
-  // ==================================================
-
   return (
     <div className="transactions-page">
-      {/* ==================================================
-          HEADER
-          ================================================== */}
-
+      {/* HEADER */}
       <div className="transactions-header">
         <div className="transactions-header-left">
           <span className="transactions-label">MONEY ACTIVITY</span>
-
           <h1>Transactions</h1>
-
-          <p>Manage and review your income and expenses.</p>
+          <p>Review, filter, and record your income and expenses.</p>
         </div>
 
-        <button
-          type="button"
-          className="add-transaction-button"
-          onClick={handleAddTransaction}
-        >
-          <Plus size={18} />
-          Add Transaction
-        </button>
+        <div className="transactions-header-actions">
+          <button
+            type="button"
+            className="btn-secondary transactions-import-button"
+            onClick={() => navigate("/transactions/import")}
+          >
+            <Upload size={16} />
+            <span>Import Statement</span>
+          </button>
 
-        <button
-          type="button"
-          className="transactions-import-button"
-          onClick={() => navigate("/transactions/import")}
-        >
-          <Upload size={18} />
-          Upload Bank Transaction
-        </button>
+          <button
+            type="button"
+            className="btn-primary add-transaction-button"
+            onClick={handleAddTransaction}
+          >
+            <Plus size={16} />
+            <span>Add Transaction</span>
+          </button>
+        </div>
       </div>
 
-      {/* ==================================================
-          FILTER CARD
-          ================================================== */}
-
+      {/* FILTER CARD */}
       <section className="transaction-filter-card">
         <div className="transaction-filter-heading">
           <div>
-            <h2>Transaction History</h2>
-
-            <p>
-              Choose a month and year. Select a date only if you want to see one
-              specific day.
-            </p>
+            <h2>Ledger Filters</h2>
+            <p>Filter entries by period, type, category, or exact date.</p>
           </div>
 
           <div className="transaction-count">
-            <span className="count-number">{sortedTransactions.length}</span>
-
+            <span className="count-number mono-amount">
+              {sortedTransactions.length}
+            </span>
             <span className="count-label">
-              {sortedTransactions.length === 1 ? "transaction" : "transactions"}
+              {sortedTransactions.length === 1 ? "entry" : "entries"}
             </span>
           </div>
         </div>
 
         <div className="transaction-filters">
-          {/* MONTH */}
-
           <div className="filter-group">
-            <label>Month</label>
-
+            <label htmlFor="tx-filter-month">Month</label>
             <div className="custom-select-wrapper">
               <select
+                id="tx-filter-month"
                 value={selectedMonth}
                 onChange={(event) => {
                   setSelectedMonth(Number(event.target.value));
-
                   setSelectedDate("");
                 }}
               >
@@ -958,22 +635,18 @@ function Transactions() {
                   </option>
                 ))}
               </select>
-
-              <ChevronDown size={16} className="select-chevron" />
+              <ChevronDown size={15} className="select-chevron" />
             </div>
           </div>
 
-          {/* YEAR */}
-
           <div className="filter-group">
-            <label>Year</label>
-
+            <label htmlFor="tx-filter-year">Year</label>
             <div className="custom-select-wrapper">
               <select
+                id="tx-filter-year"
                 value={selectedYear}
                 onChange={(event) => {
                   setSelectedYear(Number(event.target.value));
-
                   setSelectedDate("");
                 }}
               >
@@ -983,49 +656,58 @@ function Transactions() {
                   </option>
                 ))}
               </select>
-
-              <ChevronDown size={16} className="select-chevron" />
+              <ChevronDown size={15} className="select-chevron" />
             </div>
           </div>
 
-          {/* CATEGORY */}
-
           <div className="filter-group">
-            <label>Category</label>
-
+            <label htmlFor="tx-filter-type">Type</label>
             <div className="custom-select-wrapper">
               <select
+                id="tx-filter-type"
+                value={selectedType}
+                onChange={(event) => {
+                  setSelectedType(event.target.value);
+                  setSelectedCategory("");
+                }}
+              >
+                <option value="">All Types</option>
+                <option value="expense">Expenses</option>
+                <option value="income">Income</option>
+              </select>
+              <ChevronDown size={15} className="select-chevron" />
+            </div>
+          </div>
+
+          <div className="filter-group">
+            <label htmlFor="tx-filter-category">Category</label>
+            <div className="custom-select-wrapper">
+              <select
+                id="tx-filter-category"
                 value={selectedCategory}
                 onChange={(event) => {
                   setSelectedCategory(event.target.value);
                 }}
               >
                 <option value="">All Categories</option>
-
-                {categories
-                  .filter((category) => category.type === "expense")
-                  .map((category) => (
-                    <option key={category._id} value={category._id}>
-                      {category.name}
-                    </option>
-                  ))}
+                {filterDropdownCategories.map((category) => (
+                  <option key={category._id} value={category._id}>
+                    {category.name}
+                  </option>
+                ))}
               </select>
-
-              <ChevronDown size={16} className="select-chevron" />
+              <ChevronDown size={15} className="select-chevron" />
             </div>
           </div>
 
-          {/* DATE */}
-
           <div className="filter-group date-filter-group">
-            <label>
+            <label htmlFor="tx-filter-date">
               Specific Date <span className="optional-badge">Optional</span>
             </label>
-
             <div className="date-input-wrapper">
-              <CalendarDays size={17} />
-
+              <CalendarDays size={16} />
               <input
+                id="tx-filter-date"
                 type="date"
                 value={selectedDate}
                 min={monthStartDate}
@@ -1035,41 +717,45 @@ function Transactions() {
             </div>
           </div>
 
-          {/* CLEAR DATE */}
-
-          {selectedDate && (
-            <button
-              type="button"
-              className="clear-date-button"
-              onClick={clearDateFilter}
-            >
-              <X size={14} />
-              Clear Date
-            </button>
+          {(selectedDate || selectedCategory) && (
+            <div className="filter-clear-actions">
+              {selectedDate && (
+                <button
+                  type="button"
+                  className="clear-date-button"
+                  onClick={clearDateFilter}
+                >
+                  <X size={14} />
+                  <span>Clear Date</span>
+                </button>
+              )}
+              {selectedCategory && (
+                <button
+                  type="button"
+                  className="clear-date-button"
+                  onClick={clearCategoryFilter}
+                >
+                  <X size={14} />
+                  <span>Clear Category</span>
+                </button>
+              )}
+            </div>
           )}
         </div>
 
-        {/* ACTIVE FILTER */}
-
         <div className="active-filter">
           <Filter size={14} />
-
           <span>Showing:</span>
-
           <strong>{getFormattedSelectedDate()}</strong>
-
           {selectedCategoryName && (
             <>
               <span>·</span>
-
               <strong>{selectedCategoryName}</strong>
             </>
           )}
-
           {selectedType && (
             <>
               <span>·</span>
-
               <strong>
                 {selectedType === "expense" ? "Expenses" : "Income"}
               </strong>
@@ -1078,143 +764,121 @@ function Transactions() {
         </div>
       </section>
 
-      {/* ==================================================
-          TRANSACTION LIST
-          ================================================== */}
-
+      {/* TRANSACTION TABLE */}
       <section className="transactions-list-card">
         {sortedTransactions.length === 0 ? (
           <div className="transactions-empty">
-            <div className="transactions-empty-icon">
-              <CalendarDays size={32} />
+            <div className="empty-state-icon">
+              <Receipt size={24} />
             </div>
-
-            <h2>No transactions found</h2>
-
             <p>
-              There are no transactions for{" "}
+              No transactions found for{" "}
               <strong>{getFormattedSelectedDate()}</strong>
-              {selectedCategoryName && (
-                <>
-                  {" "}
-                  in <strong>{selectedCategoryName}</strong>
-                </>
-              )}
-              .
+              {selectedCategoryName ? ` in ${selectedCategoryName}` : ""}.
             </p>
-
             <button
               type="button"
               onClick={handleAddTransaction}
-              className="empty-add-button"
+              className="btn-primary"
             >
               <Plus size={16} />
-              Add Transaction
+              <span>Add Transaction</span>
             </button>
           </div>
         ) : (
-          <div className="transactions-list">
-            {sortedTransactions.map((transaction, index) => {
-              const transactionDate = new Date(transaction.date);
+          <div className="transactions-table-wrapper">
+            <table className="transactions-table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Title</th>
+                  <th>Category</th>
+                  <th>Method</th>
+                  <th className="col-amount">Amount</th>
+                  <th className="col-actions">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sortedTransactions.map((transaction) => {
+                  const transactionDate = new Date(transaction.date);
+                  const formattedDate = transactionDate.toLocaleDateString(
+                    "en-IN",
+                    {
+                      day: "2-digit",
+                      month: "short",
+                      year: "numeric",
+                    },
+                  );
 
-              const formattedDate = transactionDate.toLocaleDateString(
-                "en-IN",
-                {
-                  day: "2-digit",
-                  month: "short",
-                  year: "numeric",
-                },
-              );
+                  return (
+                    <tr key={transaction._id}>
+                      <td className="col-date mono-amount">{formattedDate}</td>
 
-              return (
-                <div
-                  className="transaction-item"
-                  key={transaction._id}
-                  style={{
-                    animationDelay: `${index * 0.05}s`,
-                  }}
-                >
-                  {/* LEFT */}
+                      <td className="col-title">
+                        <span className="tx-title">{transaction.title}</span>
+                        {transaction.note && (
+                          <span className="tx-note">{transaction.note}</span>
+                        )}
+                      </td>
 
-                  <div className="transaction-main">
-                    <div
-                      className={
-                        transaction.type === "income"
-                          ? "transaction-type-icon income-icon"
-                          : "transaction-type-icon expense-icon"
-                      }
-                    >
-                      {transaction.type === "income" ? (
-                        <Wallet size={18} />
-                      ) : (
-                        <Receipt size={18} />
-                      )}
-                    </div>
+                      <td className="col-category">
+                        <span className="category-pill">
+                          {transaction.category?.name || "Uncategorized"}
+                        </span>
+                      </td>
 
-                    <div className="transaction-details">
-                      <h3>{transaction.title}</h3>
+                      <td className="col-method">
+                        {transaction.paymentMethod || "—"}
+                      </td>
 
-                      <p>
-                        {transaction.category?.name || "Unknown category"}
+                      <td className="col-amount">
+                        <span
+                          className={`mono-amount ${
+                            transaction.type === "income"
+                              ? "income-amount"
+                              : "expense-amount"
+                          }`}
+                        >
+                          {transaction.type === "income" ? "+" : "-"}₹
+                          {Number(transaction.amount).toLocaleString("en-IN")}
+                        </span>
+                      </td>
 
-                        <span className="dot-separator">·</span>
+                      <td className="col-actions">
+                        <div className="transaction-actions">
+                          <button
+                            type="button"
+                            title="Edit transaction"
+                            aria-label={`Edit ${transaction.title}`}
+                            onClick={() => handleEditTransaction(transaction)}
+                            className="action-btn edit-btn"
+                          >
+                            <Pencil size={15} />
+                          </button>
 
-                        {transaction.paymentMethod}
-                      </p>
-
-                      <span className="transaction-date">
-                        <CalendarDays size={13} />
-
-                        {formattedDate}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* RIGHT */}
-
-                  <div className="transaction-right">
-                    <strong
-                      className={
-                        transaction.type === "income"
-                          ? "income-amount"
-                          : "expense-amount"
-                      }
-                    >
-                      {transaction.type === "income" ? "+" : "-"}₹
-                      {Number(transaction.amount).toLocaleString("en-IN")}
-                    </strong>
-
-                    <div className="transaction-actions">
-                      <button
-                        type="button"
-                        title="Edit transaction"
-                        onClick={() => handleEditTransaction(transaction)}
-                        className="action-btn edit-btn"
-                      >
-                        <Pencil size={16} />
-                      </button>
-
-                      <button
-                        type="button"
-                        title="Delete transaction"
-                        onClick={() => handleDeleteTransaction(transaction)}
-                        className="action-btn delete-btn"
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
+                          <button
+                            type="button"
+                            title="Delete transaction"
+                            aria-label={`Delete ${transaction.title}`}
+                            onClick={() =>
+                              handleDeleteTransaction(transaction)
+                            }
+                            className="action-btn delete-btn"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         )}
       </section>
 
-      {/* ==================================================
-          ADD / EDIT TRANSACTION FORM
-          ================================================== */}
-
+      {/* ADD / EDIT TRANSACTION FORM */}
       {showForm && (
         <div
           className="modal-overlay"
@@ -1224,82 +888,41 @@ function Transactions() {
             }
           }}
         >
-          <div className="transaction-form">
-            {/* CLOSE */}
-
+          <div className="transaction-form" role="dialog" aria-modal="true">
             <button
               type="button"
               className="modal-close"
+              aria-label="Close modal"
               onClick={closeForm}
               disabled={submitting}
             >
-              <X size={20} />
+              <X size={18} />
             </button>
-
-            {/* HEADER */}
 
             <div className="transaction-form-header">
               <span className="form-label">
-                {editingTransaction ? "UPDATE TRANSACTION" : "NEW TRANSACTION"}
+                {editingTransaction ? "UPDATE ENTRY" : "NEW ENTRY"}
               </span>
-
               <h2>
                 {editingTransaction ? "Edit Transaction" : "Add Transaction"}
               </h2>
-
               <p>
                 {editingTransaction
-                  ? "Update the details of your transaction."
-                  : "Record your income or expense."}
+                  ? "Update the details of this ledger entry."
+                  : "Record an expense or income entry."}
               </p>
             </div>
 
-            {/* ERROR */}
-
-            {error && <p className="form-error">{error}</p>}
-
-            <form onSubmit={handleSubmit}>
-              {/* TITLE */}
-
-              <div className="form-group">
-                <label>Title</label>
-
-                <input
-                  type="text"
-                  name="title"
-                  value={formData.title}
-                  onChange={handleChange}
-                  placeholder="e.g. Grocery shopping"
-                  className="form-input"
-                />
+            {error && (
+              <div className="form-error" role="alert">
+                <AlertCircle size={16} />
+                <span>{error}</span>
               </div>
+            )}
 
-              {/* AMOUNT */}
-
+            <form onSubmit={handleSubmit} className="modal-form-body">
               <div className="form-group">
-                <label>Amount</label>
-
-                <div className="amount-input-wrapper">
-                  <span className="currency-symbol">₹</span>
-
-                  <input
-                    type="number"
-                    name="amount"
-                    value={formData.amount}
-                    onChange={handleChange}
-                    placeholder="Enter amount"
-                    min="0"
-                    step="0.01"
-                    className="form-input amount-input"
-                  />
-                </div>
-              </div>
-
-              {/* TYPE */}
-
-              <div className="form-group">
-                <label>Type</label>
-
+                <label>Transaction Type</label>
                 <div className="type-toggle">
                   <button
                     type="button"
@@ -1331,106 +954,121 @@ function Transactions() {
                 </div>
               </div>
 
-              {/* CATEGORY */}
-
               <div className="form-group">
-                <label>Category</label>
-
-                <div className="custom-select-wrapper">
-                  <select
-                    name="category"
-                    value={formData.category}
-                    onChange={(event) => {
-                      const value = event.target.value;
-
-                      if (value === "other") {
-                        handleAddCategory();
-                        return;
-                      }
-
-                      setFormData((previousData) => ({
-                        ...previousData,
-                        category: value,
-                      }));
-                    }}
-                  >
-                    <option value="">Select category</option>
-
-                    {filteredCategories.map((category) => (
-                      <option key={category._id} value={category._id}>
-                        {category.name}
-                      </option>
-                    ))}
-
-                    <option value="other">+ Add new category</option>
-                  </select>
-
-                  <ChevronDown size={16} className="select-chevron" />
-                </div>
-              </div>
-
-              {/* PAYMENT METHOD */}
-
-              <div className="form-group">
-                <label>Payment Method</label>
-
-                <div className="custom-select-wrapper">
-                  <select
-                    name="paymentMethod"
-                    value={formData.paymentMethod}
-                    onChange={handleChange}
-                  >
-                    <option value="">Select payment method</option>
-
-                    <option value="Cash">Cash</option>
-
-                    <option value="Debit Card">Debit Card</option>
-
-                    <option value="Credit Card">Credit Card</option>
-
-                    <option value="UPI">UPI</option>
-
-                    <option value="Bank Transfer">Bank Transfer</option>
-                  </select>
-
-                  <ChevronDown size={16} className="select-chevron" />
-                </div>
-              </div>
-
-              {/* DATE */}
-
-              <div className="form-group">
-                <label>Transaction Date</label>
-
+                <label htmlFor="tx-title">Title</label>
                 <input
-                  type="date"
-                  name="date"
-                  value={formData.date}
+                  id="tx-title"
+                  type="text"
+                  name="title"
+                  value={formData.title}
                   onChange={handleChange}
+                  placeholder="e.g. Grocery shopping"
                   className="form-input"
                 />
-
-                <small>Leave empty to use today's date.</small>
               </div>
 
-              {/* NOTE */}
+              <div className="form-row-2">
+                <div className="form-group">
+                  <label htmlFor="tx-amount">Amount</label>
+                  <div className="amount-input-wrapper">
+                    <span className="currency-symbol">₹</span>
+                    <input
+                      id="tx-amount"
+                      type="number"
+                      name="amount"
+                      value={formData.amount}
+                      onChange={handleChange}
+                      placeholder="0.00"
+                      min="0"
+                      step="0.01"
+                      className="form-input amount-input mono-amount"
+                    />
+                  </div>
+                </div>
+
+                <div className="form-group">
+                  <label htmlFor="tx-date">Transaction Date</label>
+                  <input
+                    id="tx-date"
+                    type="date"
+                    name="date"
+                    value={formData.date}
+                    onChange={handleChange}
+                    className="form-input"
+                  />
+                  <small>Leave empty to use today&apos;s date.</small>
+                </div>
+              </div>
+
+              <div className="form-row-2">
+                <div className="form-group">
+                  <label htmlFor="tx-category">Category</label>
+                  <div className="custom-select-wrapper">
+                    <select
+                      id="tx-category"
+                      name="category"
+                      value={formData.category}
+                      onChange={(event) => {
+                        const value = event.target.value;
+
+                        if (value === "other") {
+                          handleAddCategory();
+                          return;
+                        }
+
+                        setFormData((previousData) => ({
+                          ...previousData,
+                          category: value,
+                        }));
+                      }}
+                    >
+                      <option value="">Select category</option>
+                      {filteredCategories.map((category) => (
+                        <option key={category._id} value={category._id}>
+                          {category.name}
+                        </option>
+                      ))}
+                      <option value="other">+ Add new category</option>
+                    </select>
+                    <ChevronDown size={15} className="select-chevron" />
+                  </div>
+                </div>
+
+                <div className="form-group">
+                  <label htmlFor="tx-method">Payment Method</label>
+                  <div className="custom-select-wrapper">
+                    <select
+                      id="tx-method"
+                      name="paymentMethod"
+                      value={formData.paymentMethod}
+                      onChange={handleChange}
+                    >
+                      <option value="">Select payment method</option>
+                      <option value="Cash">Cash</option>
+                      <option value="Debit Card">Debit Card</option>
+                      <option value="Credit Card">Credit Card</option>
+                      <option value="UPI">UPI</option>
+                      <option value="Bank Transfer">Bank Transfer</option>
+                    </select>
+                    <ChevronDown size={15} className="select-chevron" />
+                  </div>
+                </div>
+              </div>
 
               <div className="form-group">
-                <label>
+                <label htmlFor="tx-note">
                   Note <span className="optional-text">(Optional)</span>
                 </label>
-
                 <textarea
+                  id="tx-note"
                   name="note"
                   value={formData.note}
                   onChange={handleChange}
-                  placeholder="Add a note about this transaction..."
+                  placeholder="Add context about this transaction..."
                   rows="3"
                   className="form-textarea"
                 />
               </div>
-
-              {/* BUTTONS */}
 
               <div className="transaction-form-actions">
                 <button
@@ -1461,47 +1099,40 @@ function Transactions() {
         </div>
       )}
 
-      {/* ==================================================
-          DELETE MODAL
-          ================================================== */}
-
+      {/* DELETE MODAL */}
       {showDeleteModal && transactionToDelete && (
         <div className="delete-modal-overlay">
           <div className="delete-modal">
             <div className="delete-modal-icon">
-              <Trash2 size={24} />
+              <Trash2 size={22} />
             </div>
 
             <h2>Delete Transaction?</h2>
 
             <p>
               Are you sure you want to delete{" "}
-              <strong>
-                &quot;
-                {transactionToDelete.title}
-                &quot;
-              </strong>
-              ?
+              <strong>&quot;{transactionToDelete.title}&quot;</strong>?
             </p>
 
             <p className="delete-modal-warning">
-              This transaction will be removed from your transaction list.
+              This transaction will be removed from your ledger.
             </p>
 
-            {error && <p className="form-error">{error}</p>}
+            {error && (
+              <div className="form-error" role="alert">
+                <AlertCircle size={16} />
+                <span>{error}</span>
+              </div>
+            )}
 
             <div className="delete-modal-actions">
               <button
                 type="button"
+                className="btn-secondary"
                 onClick={() => {
-                  if (deleting) {
-                    return;
-                  }
-
+                  if (deleting) return;
                   setShowDeleteModal(false);
-
                   setTransactionToDelete(null);
-
                   setError("");
                 }}
                 disabled={deleting}

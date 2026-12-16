@@ -1,4 +1,4 @@
-import { NavLink } from "react-router-dom";
+import { NavLink, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
   ArrowLeftRight,
@@ -7,32 +7,36 @@ import {
   User,
   LogOut,
   X,
+  Sun,
+  Moon,
 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useTheme } from "../../context/ThemeContext";
 
 function Sidebar({ isOpen = false, onClose = () => {} }) {
   const navigate = useNavigate();
+  const { resolvedTheme, toggleTheme } = useTheme();
+
   function handleLogout() {
     onClose();
     localStorage.removeItem("token");
     localStorage.removeItem("user");
     navigate("/login", { replace: true });
   }
+
+  const isDark = resolvedTheme === "dark";
+
   return (
     <aside className={`sidebar${isOpen ? " open" : ""}`}>
       {/* Brand */}
       <div className="sidebar-brand">
         <div className="brand-left">
-          <div className="brand-logo">
-            <img
-              src="/favicon.svg"
-              alt="Rs"
-              width="28"
-              height="28"
-            />
+          <div className="brand-logo" aria-hidden="true">
+            <img src="/favicon.svg" alt="" width="22" height="22" />
           </div>
-
-          <span>Pennywise</span>
+          <div className="brand-text">
+            <span className="brand-name">Pennywise</span>
+            <span className="brand-tag">Personal Ledger</span>
+          </div>
         </div>
 
         <button
@@ -41,12 +45,12 @@ function Sidebar({ isOpen = false, onClose = () => {} }) {
           aria-label="Close menu"
           onClick={onClose}
         >
-          <X size={20} />
+          <X size={18} />
         </button>
       </div>
 
       {/* Navigation */}
-      <nav className="sidebar-nav">
+      <nav className="sidebar-nav" aria-label="Main navigation">
         <NavLink
           to="/dashboard"
           title="Dashboard"
@@ -55,7 +59,7 @@ function Sidebar({ isOpen = false, onClose = () => {} }) {
             isActive ? "nav-item active" : "nav-item"
           }
         >
-          <LayoutDashboard size={20} />
+          <LayoutDashboard size={18} />
           <span>Dashboard</span>
         </NavLink>
 
@@ -67,7 +71,7 @@ function Sidebar({ isOpen = false, onClose = () => {} }) {
             isActive ? "nav-item active" : "nav-item"
           }
         >
-          <ArrowLeftRight size={20} />
+          <ArrowLeftRight size={18} />
           <span>Transactions</span>
         </NavLink>
 
@@ -79,7 +83,7 @@ function Sidebar({ isOpen = false, onClose = () => {} }) {
             isActive ? "nav-item active" : "nav-item"
           }
         >
-          <WalletCards size={20} />
+          <WalletCards size={18} />
           <span>Budgets</span>
         </NavLink>
 
@@ -91,33 +95,46 @@ function Sidebar({ isOpen = false, onClose = () => {} }) {
             isActive ? "nav-item active" : "nav-item"
           }
         >
-          <Tags size={20} />
+          <Tags size={18} />
           <span>Categories</span>
         </NavLink>
 
         <NavLink
           to="/profile"
-          title="Profile"
+          title="Settings"
           onClick={onClose}
           className={({ isActive }) =>
             isActive ? "nav-item active" : "nav-item"
           }
         >
-          <User size={20} />
-          <span>Profile</span>
+          <User size={18} />
+          <span>Settings</span>
         </NavLink>
       </nav>
 
-      {/* Logout */}
-      <button
-        type="button"
-        title="Logout"
-        className="logout-button"
-        onClick={handleLogout}
-      >
-        <LogOut size={20} />
-        <span className="logout-label">Logout</span>
-      </button>
+      {/* Footer Actions */}
+      <div className="sidebar-footer">
+        <button
+          type="button"
+          className="sidebar-theme-btn"
+          onClick={toggleTheme}
+          aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+          title={isDark ? "Switch to light mode" : "Switch to dark mode"}
+        >
+          {isDark ? <Sun size={18} /> : <Moon size={18} />}
+          <span>{isDark ? "Light Mode" : "Dark Mode"}</span>
+        </button>
+
+        <button
+          type="button"
+          title="Sign out"
+          className="logout-button"
+          onClick={handleLogout}
+        >
+          <LogOut size={18} />
+          <span className="logout-label">Sign Out</span>
+        </button>
+      </div>
     </aside>
   );
 }

@@ -11,6 +11,9 @@ import {
   ArrowUpRight,
   ChevronDown,
   Layers,
+  X,
+  AlertCircle,
+  PieChart as PieChartIcon,
 } from "lucide-react";
 
 import {
@@ -21,104 +24,50 @@ import {
   Tooltip,
 } from "recharts";
 
-// ==================================================
-// PIE CHART COLORS
-// ==================================================
-
 const PIE_COLORS = [
-  "#7c3aed",
-  "#f97316",
-  "#10b981",
-  "#3b82f6",
-  "#ef4444",
-  "#f59e0b",
-  "#8b5cf6",
-  "#ec4899",
-  "#06b6d4",
-  "#84cc16",
-  "#6366f1",
-  "#14b8a6",
+  "var(--chart-emerald-1)",
+  "var(--chart-amber-1)",
+  "var(--chart-grey-1)",
+  "var(--chart-emerald-3)",
+  "var(--chart-amber-2)",
+  "var(--chart-grey-2)",
+  "var(--chart-red-1)",
+  "var(--chart-emerald-2)",
 ];
 
 function Categories() {
-  // ==================================================
-  // STATE
-  // ==================================================
-
   const [categories, setCategories] = useState([]);
   const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  // ==================================================
-  // ADD / EDIT FORM STATE
-  // ==================================================
-
   const [showForm, setShowForm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [editingCategory, setEditingCategory] = useState(null);
-
-  // ==================================================
-  // DELETE STATE
-  // ==================================================
 
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deletingCategory, setDeletingCategory] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
 
-  // ==================================================
-  // CATEGORY FORM DATA
-  // ==================================================
-
   const [formData, setFormData] = useState({
     name: "",
     type: "expense",
   });
 
-  // ==================================================
-  // CHART FILTERS
-  // ==================================================
-
   const now = new Date();
-
-  const [selectedMonth, setSelectedMonth] = useState(
-    now.getMonth() + 1,
-  );
-
-  const [selectedYear, setSelectedYear] = useState(
-    now.getFullYear(),
-  );
-
+  const [selectedMonth, setSelectedMonth] = useState(now.getMonth() + 1);
+  const [selectedYear, setSelectedYear] = useState(now.getFullYear());
   const [chartType, setChartType] = useState("expense");
-
-  // ==================================================
-  // NAVIGATION
-  // ==================================================
 
   const navigate = useNavigate();
   const location = useLocation();
 
-  // ==================================================
-  // TRANSACTION -> CATEGORY FLOW
-  // ==================================================
-
   const fromTransaction = location.state?.from === "transaction";
-
-  const transactionFormData =
-    location.state?.transactionFormData || null;
-
-  // ==================================================
-  // BANK IMPORT -> CATEGORY FLOW
-  // ==================================================
+  const transactionFormData = location.state?.transactionFormData || null;
 
   const fromBankImport = location.state?.from === "bank-import";
-
   const bankImportRowId = location.state?.rowId || null;
-
-  // ==================================================
-  // MONTH / YEAR HELPERS
-  // ==================================================
 
   const monthNames = [
     "January",
@@ -136,18 +85,9 @@ function Categories() {
   ];
 
   const availableYears = [];
-
-  for (
-    let year = now.getFullYear();
-    year >= now.getFullYear() - 5;
-    year--
-  ) {
+  for (let year = now.getFullYear(); year >= now.getFullYear() - 5; year--) {
     availableYears.push(year);
   }
-
-  // ==================================================
-  // LOAD CATEGORIES
-  // ==================================================
 
   async function loadCategories() {
     try {
@@ -157,10 +97,6 @@ function Categories() {
       setError(err.message);
     }
   }
-
-  // ==================================================
-  // LOAD TRANSACTIONS
-  // ==================================================
 
   async function loadTransactions() {
     try {
@@ -173,20 +109,12 @@ function Categories() {
     }
   }
 
-  // ==================================================
-  // INITIAL LOAD
-  // ==================================================
-
   useEffect(() => {
     async function loadData() {
       try {
         setLoading(true);
         setError("");
-
-        await Promise.all([
-          loadCategories(),
-          loadTransactions(),
-        ]);
+        await Promise.all([loadCategories(), loadTransactions()]);
       } finally {
         setLoading(false);
       }
@@ -195,27 +123,12 @@ function Categories() {
     loadData();
   }, []);
 
-  // ==================================================
-  // OPEN FORM ONLY WHEN COMING FROM TRANSACTION
-  // ==================================================
-  //
-  // Important:
-  //
-  // Normal /categories page:
-  //     Form stays hidden.
-  //
-  // Transaction -> Other -> Add new category:
-  //     Categories page opens with Add Category form.
-  //
-  // ==================================================
-
   useEffect(() => {
     if (!fromTransaction && !fromBankImport) {
       return;
     }
 
     setEditingCategory(null);
-
     setFormData({
       name: "",
       type: transactionFormData?.type || "expense",
@@ -224,10 +137,6 @@ function Categories() {
     setError("");
     setShowForm(true);
   }, [fromTransaction, fromBankImport]);
-
-  // ==================================================
-  // SUMMARY DATA
-  // ==================================================
 
   const expenseCategories = useMemo(
     () => categories.filter((c) => c.type === "expense"),
@@ -244,17 +153,10 @@ function Categories() {
     [categories],
   );
 
-  // ==================================================
-  // PIE CHART DATA
-  // ==================================================
-
   const pieChartData = useMemo(() => {
-    // Filter transactions for selected month/year and type
     const filtered = transactions.filter((t) => {
       if (!t.date) return false;
-
       const d = new Date(t.date);
-
       if (Number.isNaN(d.getTime())) return false;
 
       return (
@@ -264,14 +166,11 @@ function Categories() {
       );
     });
 
-    // Group by category
     const map = {};
 
     filtered.forEach((t) => {
-      const catName =
-        t.category?.name || "Unknown";
-      const catId =
-        t.category?._id || "unknown";
+      const catName = t.category?.name || "Unknown";
+      const catId = t.category?._id || "unknown";
 
       if (!map[catId]) {
         map[catId] = {
@@ -293,58 +192,34 @@ function Categories() {
     [pieChartData],
   );
 
-  // ==================================================
-  // HANDLE FORM CHANGE
-  // ==================================================
-
   function handleChange(event) {
     const { name, value } = event.target;
-
     setFormData((previous) => ({
       ...previous,
       [name]: value,
     }));
   }
 
-  // ==================================================
-  // OPEN ADD CATEGORY FORM
-  // ==================================================
-
   function handleAddCategory() {
     setError("");
     setEditingCategory(null);
-
     setFormData({
       name: "",
       type: "expense",
     });
-
     setShowForm(true);
   }
-
-  // ==================================================
-  // RETURN TO TRANSACTION
-  // ==================================================
 
   function returnToTransaction(categoryId = null) {
     navigate("/transactions", {
       state: {
         transactionFormData: {
           ...(transactionFormData || {}),
-
-          ...(categoryId
-            ? {
-                category: categoryId,
-              }
-            : {}),
+          ...(categoryId ? { category: categoryId } : {}),
         },
       },
     });
   }
-
-  // ==================================================
-  // RETURN TO BANK IMPORT
-  // ==================================================
 
   function returnToBankImport(categoryId = null) {
     navigate("/transactions/import", {
@@ -356,69 +231,35 @@ function Categories() {
     });
   }
 
-  // ==================================================
-  // CLOSE ADD / EDIT FORM
-  // ==================================================
-
   function closeForm() {
-    /*
-     * If this form was opened from Transaction:
-     *
-     * Cancel -> return to Transaction
-     */
-
     if (fromTransaction && !editingCategory) {
       returnToTransaction();
       return;
     }
-
-    /*
-     * If this form was opened from Bank Import:
-     *
-     * Cancel -> return to Bank Import
-     */
 
     if (fromBankImport && !editingCategory) {
       returnToBankImport();
       return;
     }
 
-    /*
-     * Normal Categories page:
-     *
-     * Cancel -> stay on Categories page
-     */
-
     setShowForm(false);
     setEditingCategory(null);
     setError("");
-
     setFormData({
       name: "",
       type: "expense",
     });
   }
 
-  // ==================================================
-  // OPEN EDIT CATEGORY
-  // ==================================================
-
   function handleEditCategory(category) {
     setError("");
-
     setEditingCategory(category);
-
     setFormData({
       name: category.name,
       type: category.type,
     });
-
     setShowForm(true);
   }
-
-  // ==================================================
-  // ADD / EDIT CATEGORY
-  // ==================================================
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -428,7 +269,6 @@ function Categories() {
     }
 
     setError("");
-
     const categoryName = formData.name.trim();
 
     if (!categoryName) {
@@ -439,10 +279,6 @@ function Categories() {
     setSubmitting(true);
 
     try {
-      // ==================================================
-      // EDIT CATEGORY
-      // ==================================================
-
       if (editingCategory) {
         await apiRequest(`/categories/${editingCategory._id}`, {
           method: "PUT",
@@ -453,21 +289,11 @@ function Categories() {
         });
 
         await loadCategories();
-
         setShowForm(false);
         setEditingCategory(null);
-
-        setFormData({
-          name: "",
-          type: "expense",
-        });
-
+        setFormData({ name: "", type: "expense" });
         return;
       }
-
-      // ==================================================
-      // ADD CATEGORY
-      // ==================================================
 
       const data = await apiRequest("/categories", {
         method: "POST",
@@ -479,49 +305,19 @@ function Categories() {
 
       await loadCategories();
 
-      // ==================================================
-      // IF COMING FROM TRANSACTION
-      // ==================================================
-      //
-      // Return to transaction and automatically select
-      // the newly created category.
-      //
-      // ==================================================
-
       if (fromTransaction) {
         returnToTransaction(data.category._id);
         return;
       }
-
-      // ==================================================
-      // IF COMING FROM BANK IMPORT
-      // ==================================================
-      //
-      // Return to Bank Import and automatically select
-      // the newly created category.
-      //
-      // ==================================================
 
       if (fromBankImport) {
         returnToBankImport(data.category._id);
         return;
       }
 
-      // ==================================================
-      // NORMAL CATEGORY PAGE
-      // ==================================================
-      //
-      // Stay on Categories page.
-      //
-      // ==================================================
-
       setShowForm(false);
       setEditingCategory(null);
-
-      setFormData({
-        name: "",
-        type: "expense",
-      });
+      setFormData({ name: "", type: "expense" });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -529,21 +325,12 @@ function Categories() {
     }
   }
 
-  // ==================================================
-  // OPEN DELETE MODAL
-  // ==================================================
-
   function handleDeleteClick(category) {
     setError("");
     setDeleteError("");
-
     setDeletingCategory(category);
     setShowDeleteModal(true);
   }
-
-  // ==================================================
-  // CLOSE DELETE MODAL
-  // ==================================================
 
   function closeDeleteModal() {
     if (deleting) {
@@ -554,10 +341,6 @@ function Categories() {
     setDeletingCategory(null);
     setDeleteError("");
   }
-
-  // ==================================================
-  // DELETE CATEGORY
-  // ==================================================
 
   async function handleDeleteCategory() {
     if (!deletingCategory || deleting) {
@@ -573,7 +356,6 @@ function Categories() {
       });
 
       await loadCategories();
-
       setShowDeleteModal(false);
       setDeletingCategory(null);
     } catch (err) {
@@ -582,10 +364,6 @@ function Categories() {
       setDeleting(false);
     }
   }
-
-  // ==================================================
-  // CUSTOM PIE TOOLTIP
-  // ==================================================
 
   function CustomPieTooltip({ active, payload }) {
     if (!active || !payload || payload.length === 0) {
@@ -600,42 +378,26 @@ function Categories() {
 
     return (
       <div className="cat-pie-tooltip">
-        <p className="cat-pie-tooltip-name">
-          {data.name}
-        </p>
-
-        <p className="cat-pie-tooltip-value">
+        <p className="cat-pie-tooltip-name">{data.name}</p>
+        <p className="cat-pie-tooltip-value mono-amount">
           ₹{Number(data.value).toLocaleString("en-IN")}
         </p>
-
-        <p className="cat-pie-tooltip-percent">
-          {percentage}%
-        </p>
+        <p className="cat-pie-tooltip-percent mono-amount">{percentage}%</p>
       </div>
     );
   }
 
-  // ==================================================
-  // LOADING SKELETON
-  // ==================================================
-
   if (loading) {
     return (
       <div className="categories-page categories-page-loading">
-
-        {/* HEADER SKELETON */}
-
         <div className="categories-header">
           <div className="cat-header-skeleton-content">
             <div className="skeleton-text cat-skeleton-label" />
             <div className="skeleton-text cat-skeleton-title" />
             <div className="skeleton-text cat-skeleton-description" />
           </div>
-
           <div className="cat-skeleton-add-button" />
         </div>
-
-        {/* SUMMARY SKELETON */}
 
         <div className="categories-summary-grid">
           {Array.from({ length: 3 }).map((_, index) => (
@@ -644,7 +406,6 @@ function Categories() {
               className="cat-summary-card cat-summary-skeleton"
             >
               <div className="cat-summary-skeleton-icon" />
-
               <div className="cat-summary-skeleton-content">
                 <div className="skeleton-text cat-summary-skeleton-label" />
                 <div className="skeleton-text cat-summary-skeleton-value" />
@@ -653,13 +414,9 @@ function Categories() {
           ))}
         </div>
 
-        {/* CHART SKELETON */}
-
         <section className="cat-chart-section cat-chart-skeleton">
           <div className="cat-chart-skeleton-circle" />
         </section>
-
-        {/* CATEGORY LIST SKELETON */}
 
         <div className="categories-grid">
           {Array.from({ length: 6 }).map((_, index) => (
@@ -669,13 +426,11 @@ function Categories() {
             >
               <div className="cat-card-skeleton-header">
                 <div className="cat-card-skeleton-icon" />
-
                 <div>
                   <div className="skeleton-text cat-card-skeleton-name" />
                   <div className="skeleton-text cat-card-skeleton-type" />
                 </div>
               </div>
-
               <div className="cat-card-skeleton-badge" />
             </div>
           ))}
@@ -684,127 +439,82 @@ function Categories() {
     );
   }
 
-  // ==================================================
-  // UI
-  // ==================================================
-
   return (
     <div className="categories-page">
-
-      {/* ==================================================
-          HEADER
-          ================================================== */}
-
       <div className="categories-header">
         <div>
-          <span className="categories-label">
-            ORGANIZATION
-          </span>
-
+          <span className="categories-label">ORGANIZATION</span>
           <h1>Categories</h1>
-
-          <p>
-            Manage your expense and income categories.
-          </p>
+          <p>Organize your expense and income categories.</p>
         </div>
 
         <button
           type="button"
-          className="categories-add-button"
+          className="btn-primary categories-add-button"
           onClick={handleAddCategory}
         >
-          <Plus size={18} />
-          Add Category
+          <Plus size={16} />
+          <span>Add Category</span>
         </button>
       </div>
 
-      {/* ==================================================
-          PAGE ERROR
-          ================================================== */}
-
       {error && !showForm && !showDeleteModal && (
-        <p className="cat-page-error">
-          {error}
-        </p>
+        <div className="form-error" role="alert">
+          <AlertCircle size={16} />
+          <span>{error}</span>
+        </div>
       )}
 
-      {/* ==================================================
-          SUMMARY CARDS
-          ================================================== */}
-
+      {/* SUMMARY CARDS */}
       <div className="categories-summary-grid">
-
-        {/* Expense Categories */}
-
         <div className="cat-summary-card cat-summary-expense">
           <div className="cat-summary-icon">
-            <ArrowDownRight size={20} />
+            <ArrowDownRight size={18} />
           </div>
-
           <div>
             <span>Expense Categories</span>
-            <h2>{expenseCategories.length}</h2>
+            <h2 className="mono-amount">{expenseCategories.length}</h2>
           </div>
         </div>
-
-        {/* Income Categories */}
 
         <div className="cat-summary-card cat-summary-income">
           <div className="cat-summary-icon">
-            <ArrowUpRight size={20} />
+            <ArrowUpRight size={18} />
           </div>
-
           <div>
             <span>Income Categories</span>
-            <h2>{incomeCategories.length}</h2>
+            <h2 className="mono-amount">{incomeCategories.length}</h2>
           </div>
         </div>
 
-        {/* Custom Categories */}
-
         <div className="cat-summary-card cat-summary-custom">
           <div className="cat-summary-icon">
-            <Layers size={20} />
+            <Layers size={18} />
           </div>
-
           <div>
             <span>Custom Categories</span>
-            <h2>{customCategories.length}</h2>
+            <h2 className="mono-amount">{customCategories.length}</h2>
           </div>
         </div>
       </div>
 
-      {/* ==================================================
-          PIE CHART SECTION
-          ================================================== */}
-
+      {/* PIE CHART SECTION */}
       <section className="cat-chart-section">
-
         <div className="cat-chart-header">
           <div>
-            <span className="statistics-small-title">
-              BREAKDOWN
-            </span>
-
+            <span className="statistics-small-title">BREAKDOWN</span>
             <h2>
               {monthNames[selectedMonth - 1]} {selectedYear}
             </h2>
-
-            <p>
-              Category-wise {chartType} distribution.
-            </p>
+            <p>Category-wise {chartType} distribution.</p>
           </div>
 
           <div className="cat-chart-filters">
-
-            {/* Month */}
-
             <label className="month-selector">
               <select
+                aria-label="Select month"
                 value={selectedMonth}
-                onChange={(e) =>
-                  setSelectedMonth(Number(e.target.value))
-                }
+                onChange={(e) => setSelectedMonth(Number(e.target.value))}
               >
                 {monthNames.map((m, i) => (
                   <option key={m} value={i + 1}>
@@ -812,18 +522,14 @@ function Categories() {
                   </option>
                 ))}
               </select>
-
               <ChevronDown size={16} />
             </label>
 
-            {/* Year */}
-
             <label className="month-selector">
               <select
+                aria-label="Select year"
                 value={selectedYear}
-                onChange={(e) =>
-                  setSelectedYear(Number(e.target.value))
-                }
+                onChange={(e) => setSelectedYear(Number(e.target.value))}
               >
                 {availableYears.map((y) => (
                   <option key={y} value={y}>
@@ -831,135 +537,102 @@ function Categories() {
                   </option>
                 ))}
               </select>
-
               <ChevronDown size={16} />
             </label>
           </div>
         </div>
 
-        {/* EXPENSE / INCOME TOGGLE */}
-
         <div className="transaction-toggle">
           <button
             type="button"
-            className={
-              chartType === "expense" ? "active" : ""
-            }
+            className={chartType === "expense" ? "active" : ""}
             onClick={() => setChartType("expense")}
           >
             Expenses
           </button>
-
           <button
             type="button"
-            className={
-              chartType === "income" ? "active" : ""
-            }
+            className={chartType === "income" ? "active" : ""}
             onClick={() => setChartType("income")}
           >
             Income
           </button>
         </div>
 
-        {/* PIE CHART */}
-
         {pieChartData.length === 0 ? (
           <div className="cat-chart-empty">
+            <div className="empty-state-icon">
+              <PieChartIcon size={24} />
+            </div>
             <p>
               No {chartType} transactions found for{" "}
               {monthNames[selectedMonth - 1]}.
             </p>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => navigate("/transactions?add=true")}
+            >
+              <Plus size={16} />
+              <span>Add Transaction</span>
+            </button>
           </div>
         ) : (
           <div className="cat-pie-container">
             <div className="cat-pie-chart">
-              <ResponsiveContainer
-                width="100%"
-                height={300}
-              >
+              <ResponsiveContainer width="100%" height={280}>
                 <PieChart>
                   <Pie
                     data={pieChartData}
                     cx="50%"
                     cy="50%"
-                    innerRadius={70}
-                    outerRadius={120}
-                    paddingAngle={3}
+                    innerRadius={68}
+                    outerRadius={112}
+                    paddingAngle={2}
                     dataKey="value"
                     stroke="none"
                     animationBegin={0}
-                    animationDuration={800}
+                    animationDuration={600}
                   >
                     {pieChartData.map((_, index) => (
                       <Cell
                         key={`cell-${index}`}
-                        fill={
-                          PIE_COLORS[
-                            index % PIE_COLORS.length
-                          ]
-                        }
+                        fill={PIE_COLORS[index % PIE_COLORS.length]}
                       />
                     ))}
                   </Pie>
-
-                  <Tooltip
-                    content={<CustomPieTooltip />}
-                  />
+                  <Tooltip content={<CustomPieTooltip />} />
                 </PieChart>
               </ResponsiveContainer>
 
-              {/* CENTER TOTAL */}
-
               <div className="cat-pie-center">
-                <span className="cat-pie-center-label">
-                  Total
-                </span>
-
-                <span className="cat-pie-center-value">
+                <span className="cat-pie-center-label">Total</span>
+                <span className="cat-pie-center-value mono-amount">
                   ₹{totalPieValue.toLocaleString("en-IN")}
                 </span>
               </div>
             </div>
 
-            {/* LEGEND */}
-
             <div className="cat-pie-legend">
               {pieChartData.map((item, index) => {
                 const percent =
                   totalPieValue > 0
-                    ? (
-                        (item.value / totalPieValue) *
-                        100
-                      ).toFixed(1)
+                    ? ((item.value / totalPieValue) * 100).toFixed(1)
                     : "0";
 
                 return (
-                  <div
-                    key={item.name}
-                    className="cat-pie-legend-item"
-                  >
+                  <div key={item.name} className="cat-pie-legend-item">
                     <span
                       className="cat-pie-legend-dot"
                       style={{
-                        background:
-                          PIE_COLORS[
-                            index % PIE_COLORS.length
-                          ],
+                        backgroundColor: PIE_COLORS[index % PIE_COLORS.length],
                       }}
                     />
-
-                    <span className="cat-pie-legend-name">
-                      {item.name}
+                    <span className="cat-pie-legend-name">{item.name}</span>
+                    <span className="cat-pie-legend-value mono-amount">
+                      ₹{item.value.toLocaleString("en-IN")}
                     </span>
-
-                    <span className="cat-pie-legend-value">
-                      ₹
-                      {item.value.toLocaleString(
-                        "en-IN",
-                      )}
-                    </span>
-
-                    <span className="cat-pie-legend-percent">
+                    <span className="cat-pie-legend-percent mono-amount">
                       {percent}%
                     </span>
                   </div>
@@ -970,30 +643,17 @@ function Categories() {
         )}
       </section>
 
-      {/* ==================================================
-          CATEGORY LIST
-          ================================================== */}
-
+      {/* CATEGORY LIST */}
       <section className="cat-list-section">
-
         <div className="cat-list-heading">
-          <span className="statistics-small-title">
-            ALL CATEGORIES
-          </span>
-
+          <span className="statistics-small-title">ALL CATEGORIES</span>
           <h2>Your Categories</h2>
-
-          <p>
-            {categories.length} categories total.
-          </p>
+          <p>{categories.length} categories total.</p>
         </div>
 
         <div className="categories-grid">
           {categories.map((category) => (
-            <div
-              className="category-card"
-              key={category._id}
-            >
+            <div className="category-card" key={category._id}>
               <div className="category-card-top">
                 <div
                   className={
@@ -1002,12 +662,11 @@ function Categories() {
                       : "category-card-icon income-cat-icon"
                   }
                 >
-                  <Tag size={18} />
+                  <Tag size={17} />
                 </div>
 
                 <div className="category-card-info">
                   <h3>{category.name}</h3>
-
                   <span
                     className={
                       category.type === "expense"
@@ -1015,50 +674,38 @@ function Categories() {
                         : "category-type-badge income-badge"
                     }
                   >
-                    {category.type === "expense"
-                      ? "Expense"
-                      : "Income"}
+                    {category.type === "expense" ? "Expense" : "Income"}
                   </span>
                 </div>
               </div>
 
               <div className="category-card-bottom">
                 {category.isDefault ? (
-                  <span className="category-default-badge">
-                    Default
-                  </span>
+                  <span className="category-default-badge">Default</span>
                 ) : (
-                  <span className="category-custom-badge">
-                    Custom
-                  </span>
+                  <span className="category-custom-badge">Custom</span>
                 )}
 
                 {!category.isDefault && (
                   <div className="category-card-actions">
-                    {/* EDIT */}
-
                     <button
                       type="button"
                       title="Edit category"
+                      aria-label={`Edit ${category.name}`}
                       className="action-btn edit-btn"
-                      onClick={() =>
-                        handleEditCategory(category)
-                      }
+                      onClick={() => handleEditCategory(category)}
                     >
-                      <Pencil size={16} />
+                      <Pencil size={15} />
                     </button>
-
-                    {/* DELETE */}
 
                     <button
                       type="button"
                       title="Delete category"
+                      aria-label={`Delete ${category.name}`}
                       className="action-btn delete-btn"
-                      onClick={() =>
-                        handleDeleteClick(category)
-                      }
+                      onClick={() => handleDeleteClick(category)}
                     >
-                      <Trash2 size={16} />
+                      <Trash2 size={15} />
                     </button>
                   </div>
                 )}
@@ -1068,40 +715,25 @@ function Categories() {
         </div>
       </section>
 
-      {/* ==================================================
-          ADD / EDIT CATEGORY FORM (MODAL)
-          ================================================== */}
-
+      {/* ADD / EDIT CATEGORY MODAL */}
       {showForm && (
         <div className="modal-overlay">
-          <div className="transaction-form">
-
-            {/* CLOSE */}
-
+          <div className="transaction-form" role="dialog" aria-modal="true">
             <button
               type="button"
               className="modal-close"
+              aria-label="Close modal"
               onClick={closeForm}
               disabled={submitting}
             >
-              ×
+              <X size={18} />
             </button>
-
-            {/* HEADER */}
 
             <div className="transaction-form-header">
               <span className="form-label">
-                {editingCategory
-                  ? "EDIT CATEGORY"
-                  : "NEW CATEGORY"}
+                {editingCategory ? "EDIT CATEGORY" : "NEW CATEGORY"}
               </span>
-
-              <h2>
-                {editingCategory
-                  ? "Edit Category"
-                  : "Add Category"}
-              </h2>
-
+              <h2>{editingCategory ? "Edit Category" : "Add Category"}</h2>
               <p>
                 {editingCategory
                   ? "Update this category's details."
@@ -1109,24 +741,18 @@ function Categories() {
               </p>
             </div>
 
-            {/* ERROR */}
-
             {error && (
-              <p className="form-error">
-                {error}
-              </p>
+              <div className="form-error" role="alert">
+                <AlertCircle size={16} />
+                <span>{error}</span>
+              </div>
             )}
 
-            <form onSubmit={handleSubmit}>
-
-              {/* CATEGORY NAME */}
-
+            <form onSubmit={handleSubmit} className="modal-form-body">
               <div className="form-group">
-                <label>
-                  Category Name
-                </label>
-
+                <label htmlFor="cat-name">Category Name</label>
                 <input
+                  id="cat-name"
                   type="text"
                   name="name"
                   value={formData.name}
@@ -1137,30 +763,22 @@ function Categories() {
                 />
               </div>
 
-              {/* CATEGORY TYPE */}
-
               <div className="form-group">
-                <label>
-                  Type
-                </label>
-
-                <select
-                  name="type"
-                  value={formData.type}
-                  onChange={handleChange}
-                  disabled={submitting}
-                >
-                  <option value="expense">
-                    Expense
-                  </option>
-
-                  <option value="income">
-                    Income
-                  </option>
-                </select>
+                <label htmlFor="cat-type">Type</label>
+                <div className="custom-select-wrapper">
+                  <select
+                    id="cat-type"
+                    name="type"
+                    value={formData.type}
+                    onChange={handleChange}
+                    disabled={submitting}
+                  >
+                    <option value="expense">Expense</option>
+                    <option value="income">Income</option>
+                  </select>
+                  <ChevronDown size={15} className="select-chevron" />
+                </div>
               </div>
-
-              {/* BUTTONS */}
 
               <div className="transaction-form-actions">
                 <button
@@ -1191,31 +809,25 @@ function Categories() {
         </div>
       )}
 
-      {/* ==================================================
-          DELETE MODAL
-          ================================================== */}
-
+      {/* DELETE MODAL */}
       {showDeleteModal && deletingCategory && (
         <div className="delete-modal-overlay">
           <div className="delete-modal">
-
             <div className="delete-modal-icon">
-              <Trash2 size={24} />
+              <Trash2 size={22} />
             </div>
 
             {deleteError ? (
               <>
-                <h2>
-                  Cannot Delete Category
-                </h2>
-
-                <p className="form-error">
-                  {deleteError}
-                </p>
-
+                <h2>Cannot Delete Category</h2>
+                <div className="form-error" role="alert">
+                  <AlertCircle size={16} />
+                  <span>{deleteError}</span>
+                </div>
                 <div className="delete-modal-actions">
                   <button
                     type="button"
+                    className="btn-secondary"
                     onClick={closeDeleteModal}
                     disabled={deleting}
                   >
@@ -1225,27 +837,20 @@ function Categories() {
               </>
             ) : (
               <>
-                <h2>
-                  Delete Category?
-                </h2>
-
+                <h2>Delete Category?</h2>
                 <p>
                   Are you sure you want to delete{" "}
-                  <strong>
-                    "{deletingCategory.name}"
-                  </strong>
-                  ?
+                  <strong>&quot;{deletingCategory.name}&quot;</strong>?
                 </p>
-
                 <p className="delete-modal-warning">
-                  If this category is being used by
-                  transactions, the deletion will be
+                  If this category is used by transactions, deletion will be
                   prevented.
                 </p>
 
                 <div className="delete-modal-actions">
                   <button
                     type="button"
+                    className="btn-secondary"
                     onClick={closeDeleteModal}
                     disabled={deleting}
                   >
@@ -1258,9 +863,7 @@ function Categories() {
                     onClick={handleDeleteCategory}
                     disabled={deleting}
                   >
-                    {deleting
-                      ? "Deleting..."
-                      : "Delete"}
+                    {deleting ? "Deleting..." : "Delete"}
                   </button>
                 </div>
               </>
