@@ -21,32 +21,25 @@ export function ThemeProvider({ children }) {
     return localStorage.getItem(THEME_STORAGE_KEY) || "system";
   });
 
-  const [resolvedTheme, setResolvedTheme] = useState(() => {
-    const saved = localStorage.getItem(THEME_STORAGE_KEY) || "system";
-    return saved === "system" ? getSystemTheme() : saved;
-  });
+  const [systemTheme, setSystemTheme] = useState(() => getSystemTheme());
+
+  const resolvedTheme = theme === "system" ? systemTheme : theme;
 
   useEffect(() => {
-    const root = document.documentElement;
+    document.documentElement.setAttribute("data-theme", resolvedTheme);
+  }, [resolvedTheme]);
 
-    function applyTheme() {
-      const activeTheme = theme === "system" ? getSystemTheme() : theme;
-      setResolvedTheme(activeTheme);
-      root.setAttribute("data-theme", activeTheme);
-    }
+  useEffect(() => {
+    if (theme !== "system") return;
 
-    applyTheme();
-
-    if (theme === "system") {
-      const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
-      const handleSystemThemeChange = () => {
-        applyTheme();
-      };
-      mediaQuery.addEventListener("change", handleSystemThemeChange);
-      return () => {
-        mediaQuery.removeEventListener("change", handleSystemThemeChange);
-      };
-    }
+    const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
+    const handleSystemThemeChange = () => {
+      setSystemTheme(getSystemTheme());
+    };
+    mediaQuery.addEventListener("change", handleSystemThemeChange);
+    return () => {
+      mediaQuery.removeEventListener("change", handleSystemThemeChange);
+    };
   }, [theme]);
 
   useEffect(() => {

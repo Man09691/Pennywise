@@ -296,7 +296,7 @@
   background-color: var(--color-surface);
   border-right: 1px solid var(--color-border);
   z-index: 1000;
-  transition: transform 0.22s ease, background-color 0.2s ease;
+  transition: transform 0.22s ease;
 }
 
 .sidebar-brand {
@@ -2141,6 +2141,23 @@
   max-width: 760px;
   margin: 0 auto;
   gap: var(--space-6);
+  position: static;
+  height: auto;
+  overflow: visible;
+}
+
+.profile-header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.profile-account-card,
+.profile-section,
+.profile-logout-section {
+  position: static;
+  height: auto;
+  overflow: visible;
 }
 
 .profile-account-card,
@@ -2323,10 +2340,12 @@
   position: relative;
   display: flex;
   align-items: center;
+  width: 100%;
 }
 
 .profile-password-input input {
   width: 100%;
+  min-height: 42px;
   padding: 10px 42px 10px 12px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-control);
@@ -2343,7 +2362,9 @@
 
 .profile-password-toggle {
   position: absolute;
+  top: 50%;
   right: 10px;
+  transform: translateY(-50%);
   border: none;
   background: transparent;
   color: var(--color-text-muted);
@@ -2352,6 +2373,7 @@
   justify-content: center;
   cursor: pointer;
   padding: 4px;
+  z-index: 1;
 }
 
 .profile-password-toggle:hover {
@@ -2373,6 +2395,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
+  min-width: 0;
   padding: 14px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
@@ -2380,7 +2403,12 @@
   color: var(--color-text);
   text-align: left;
   cursor: pointer;
-  transition: border-color 0.16s ease, background-color 0.16s ease;
+  transition: border-color 0.16s ease;
+}
+
+.theme-option > div:not(.theme-option-icon) {
+  min-width: 0;
+  flex: 1;
 }
 
 .theme-option:hover {
@@ -2450,6 +2478,8 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
+  flex: 1;
 }
 
 .pref-info strong {
@@ -2471,12 +2501,14 @@
   font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .alert-toggle-btn {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0;
   padding: 6px 12px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-pill);
@@ -3653,6 +3685,10 @@
 
   .bank-import-progress {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .theme-options {
+    grid-template-columns: 1fr;
   }
 }
 

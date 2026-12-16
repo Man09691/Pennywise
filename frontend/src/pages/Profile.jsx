@@ -33,14 +33,16 @@ function PasswordInput({
   setVisible,
   disabled = false,
 }) {
+  const inputId = `pw-${label.toLowerCase().replace(/\s+/g, "-")}`;
+
   return (
     <div className="profile-form-group">
-      <label htmlFor={label}>{label}</label>
+      <label htmlFor={inputId}>{label}</label>
 
       <div className="profile-password-input">
         <input
-          id={label}
-          name={label}
+          id={inputId}
+          name={inputId}
           type={visible ? "text" : "password"}
           value={value}
           onChange={onChange}
