@@ -1,7 +1,6 @@
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
-import mongoose from "mongoose";
 import connectDB from "./config/db.js"; // import the function we just wrote
 import authRoutes from "./routes/authRoutes.js";
 import categoryRoutes from "./routes/categoryRoutes.js";
@@ -39,15 +38,8 @@ app.use(
 );
 app.use(express.json());
 
-app.get(["/health", "/api/health"], (req, res) => {
-  const up = mongoose.connection.readyState === 1;
-  if (!up) {
-    return res.status(503).json({ status: "error" });
-  }
-  return res.status(200).json({
-    status: "ok",
-    db: "connected",
-  });
+app.get(["/health", "/api/health"], cors(), (req, res) => {
+  return res.status(200).json({ status: "ok" });
 });
 
 app.use("/api/auth", authRoutes);

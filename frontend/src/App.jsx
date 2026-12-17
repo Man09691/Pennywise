@@ -21,6 +21,7 @@ import Sidebar from "./components/layout/Sidebar";
 import PublicRoute from "./components/PublicRoute";
 import { ThemeProvider, useTheme } from "./context/ThemeContext";
 import WakeBanner from "./components/layout/WakeBanner";
+import { checkHealth } from "./services/api";
 
 import Assistant from "./components/assistant/Assistant";
 
@@ -94,6 +95,10 @@ function HomeRedirect() {
 }
 
 function App() {
+  useEffect(() => {
+    checkHealth().catch(() => {});
+  }, []);
+
   return (
     <ThemeProvider>
       <WakeBanner />
