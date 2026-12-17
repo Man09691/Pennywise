@@ -1,6 +1,7 @@
 import express from "express";
 import bycrt from "bcryptjs";
 import jwt from "jsonwebtoken";
+import { OAuth2Client } from "google-auth-library";
 import User from "../models/User.js";
 import protect from "../middleware/authMiddleware.js";
 
@@ -107,6 +108,13 @@ router.post("/login", loginLimit, async (req, res) => {
             return res.status(400).json({ success: false, message: "Invalid Email or Password" });
         }
 
+        if (!user.passwordHash) {
+            return res.status(400).json({
+                success: false,
+                message: "This account uses Google login. Please continue with Google.",
+            });
+        }
+
         const isMatch = await bycrt.compare(password, user.passwordHash);
         if (!isMatch) {
             return res.status(400).json({ success: false, message: "Invalid Email or Password" });
@@ -125,6 +133,153 @@ router.post("/login", loginLimit, async (req, res) => {
 
     catch (error) {
         res.status(500).json({ success: false, message: error.message });
+    }
+});
+
+router.post("/google", loginLimit, async (req, res) => {
+    try {
+        const { credential } = req.body || {};
+
+        if (!credential) {
+            return res.status(400).json({
+                success: false,
+                message: "Google credential is required.",
+            });
+        }
+
+        const clientId = String(process.env.GOOGLE_CLIENT_ID || "").trim();
+        if (!clientId || clientId.includes("PASTE_")) {
+            return res.status(500).json({
+                success: false,
+                message: "Google login is not configured.",
+            });
+        }
+
+        const googleClient = new OAuth2Client(clientId);
+        let payload;
+        try {
+            const ticket = await googleClient.verifyIdToken({
+                idToken: credential,
+                audience: clientId,
+            });
+            payload = ticket.getPayload();
+        } catch {
+            return res.status(401).json({
+                success: false,
+                message: "Invalid Google credential.",
+            });
+        }
+
+        const googleId = payload?.sub;
+        const rawEmail = payload?.email;
+        const emailVerified = payload?.email_verified;
+        const googleName = payload?.name;
+
+        if (!googleId) {
+            return res.status(401).json({
+                success: false,
+                message: "Invalid Google credential.",
+            });
+        }
+
+        if (!rawEmail || emailVerified !== true) {
+            return res.status(400).json({
+                success: false,
+                message: "Google email is not verified.",
+            });
+        }
+
+        const email = String(rawEmail).trim().toLowerCase();
+        const escapedEmail = email.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+        let user = await User.findOne({ googleId });
+
+        if (!user) {
+            user =
+                (await User.findOne({ email })) ||
+                (await User.findOne({
+                    email: { $regex: `^${escapedEmail}$`, $options: "i" },
+                }));
+
+            if (user) {
+                if (user.googleId && user.googleId !== googleId) {
+                    return res.status(400).json({
+                        success: false,
+                        message:
+                            "This email is already linked to another Google account.",
+                    });
+                }
+
+                if (!user.googleId) {
+                    user.googleId = googleId;
+                    await user.save();
+                }
+            }
+        }
+
+        if (!user) {
+            const fallbackName = email.split("@")[0] || "Pennywise User";
+            const resolvedName =
+                String(googleName || "").trim() || fallbackName;
+
+            try {
+                user = await User.create({
+                    name: resolvedName,
+                    email,
+                    googleId,
+                });
+            } catch (createError) {
+                if (createError?.code === 11000) {
+                    user =
+                        (await User.findOne({ googleId })) ||
+                        (await User.findOne({ email })) ||
+                        (await User.findOne({
+                            email: {
+                                $regex: `^${escapedEmail}$`,
+                                $options: "i",
+                            },
+                        }));
+
+                    if (!user) {
+                        throw createError;
+                    }
+
+                    if (user.googleId && user.googleId !== googleId) {
+                        return res.status(400).json({
+                            success: false,
+                            message:
+                                "This email is already linked to another Google account.",
+                        });
+                    }
+
+                    if (!user.googleId) {
+                        user.googleId = googleId;
+                        await user.save();
+                    }
+                } else {
+                    throw createError;
+                }
+            }
+        }
+
+        const token = jwt.sign({ userId: user._id }, process.env.JWT_SECRET, {
+            expiresIn: "7d",
+        });
+
+        return res.status(200).json({
+            success: true,
+            user: {
+                _id: user._id,
+                name: user.name,
+                email: user.email,
+            },
+            token,
+        });
+    } catch (error) {
+        return res.status(500).json({
+            success: false,
+            message: error.message,
+        });
     }
 });
 
@@ -241,6 +396,14 @@ router.put("/change-password", protect, async (req, res) => {
             return res.status(404).json({
                 success: false,
                 message: "User not found",
+            });
+        }
+
+        if (!user.passwordHash) {
+            return res.status(400).json({
+                success: false,
+                message:
+                    "This account uses Google login. Password change is not available.",
             });
         }
 

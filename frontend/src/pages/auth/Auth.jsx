@@ -4,13 +4,13 @@ import {
   Sun,
   Moon,
   AlertCircle,
-  Info,
   ArrowRight,
   ArrowLeftRight,
   WalletCards,
   ShieldCheck,
 } from "lucide-react";
-import { loginUser } from "../../services/authService";
+import { GoogleLogin } from "@react-oauth/google";
+import { googleLoginUser, loginUser } from "../../services/authService";
 import { apiRequest } from "../../services/api";
 import { useTheme } from "../../context/ThemeContext";
 
@@ -391,9 +391,27 @@ const AUTH_SCOPED_STYLES = `
     cursor: pointer;
   }
 
-  .pw-auth-google-btn:hover {
+  .pw-auth-google-btn:hover:not(:disabled) {
     background-color: var(--color-surface-hover);
     border-color: var(--color-border-strong);
+  }
+
+  .pw-auth-google-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  .pw-auth-google-slot {
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 42px;
+  }
+
+  .pw-auth-google-slot.is-loading {
+    opacity: 0.6;
+    pointer-events: none;
   }
 
   .pw-auth-switch {
@@ -552,8 +570,13 @@ function Auth() {
   });
 
   const [error, setError] = useState("");
-  const [googleNotice, setGoogleNotice] = useState("");
   const [loading, setLoading] = useState(false);
+
+  const googleClientId = String(
+    import.meta.env.VITE_GOOGLE_CLIENT_ID || "",
+  ).trim();
+  const isGoogleConfigured =
+    Boolean(googleClientId) && !googleClientId.includes("PASTE_");
 
   const cardRef = useRef(null);
   const loginEmailRef = useRef(null);
@@ -580,7 +603,6 @@ function Auth() {
     }
 
     setError("");
-    setGoogleNotice("");
     setLoading(true);
 
     try {
@@ -607,7 +629,6 @@ function Auth() {
     }
 
     setError("");
-    setGoogleNotice("");
 
     if (
       !signupData.name.trim() ||
@@ -676,7 +697,6 @@ function Auth() {
     }
 
     setError("");
-    setGoogleNotice("");
 
     if (nextIsSignUp) {
       setLoginData({ email: "", password: "" });
@@ -696,9 +716,65 @@ function Auth() {
     setIsSignUp(nextIsSignUp);
   }
 
-  function handleGoogleClick() {
+  async function handleGoogleSuccess(credentialResponse) {
+    if (loading) {
+      return;
+    }
+
+    const credential = credentialResponse?.credential;
+    if (!credential) {
+      setError("Google login failed. Please try again.");
+      return;
+    }
+
     setError("");
-    setGoogleNotice("Google login coming soon");
+    setLoading(true);
+
+    try {
+      await googleLoginUser(credential);
+      navigate("/dashboard", { replace: true });
+    } catch (err) {
+      setError(err?.message || "Google login failed. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function handleGoogleError() {
+    setError("Google login failed. Please try again.");
+  }
+
+  function handleGoogleUnconfigured() {
+    setError("Google login is not configured.");
+  }
+
+  function renderGoogleAuthButton() {
+    if (!isGoogleConfigured) {
+      return (
+        <button
+          type="button"
+          className="pw-auth-google-btn"
+          onClick={handleGoogleUnconfigured}
+          disabled={loading}
+        >
+          <GoogleLogo />
+          <span>Continue with Google</span>
+        </button>
+      );
+    }
+
+    return (
+      <div className={`pw-auth-google-slot${loading ? " is-loading" : ""}`}>
+        <GoogleLogin
+          onSuccess={handleGoogleSuccess}
+          onError={handleGoogleError}
+          theme={isDark ? "filled_black" : "outline"}
+          text="continue_with"
+          size="large"
+          shape="pill"
+        />
+      </div>
+    );
   }
 
   return (
@@ -815,21 +891,7 @@ function Auth() {
                   <span>or continue with</span>
                 </div>
 
-                <button
-                  type="button"
-                  className="pw-auth-google-btn"
-                  onClick={handleGoogleClick}
-                >
-                  <GoogleLogo />
-                  <span>Continue with Google</span>
-                </button>
-
-                {googleNotice && (
-                  <div className="pw-auth-alert info" role="status">
-                    <Info size={16} />
-                    <span>{googleNotice}</span>
-                  </div>
-                )}
+                {renderGoogleAuthButton()}
 
                 <p className="pw-auth-switch">
                   New to Pennywise?{" "}
@@ -930,21 +992,7 @@ function Auth() {
                   <span>or continue with</span>
                 </div>
 
-                <button
-                  type="button"
-                  className="pw-auth-google-btn"
-                  onClick={handleGoogleClick}
-                >
-                  <GoogleLogo />
-                  <span>Continue with Google</span>
-                </button>
-
-                {googleNotice && (
-                  <div className="pw-auth-alert info" role="status">
-                    <Info size={16} />
-                    <span>{googleNotice}</span>
-                  </div>
-                )}
+                {renderGoogleAuthButton()}
 
                 <p className="pw-auth-switch">
                   Already have an account?{" "}

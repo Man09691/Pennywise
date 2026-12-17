@@ -8,6 +8,7 @@ import ReactDOM from "react-dom/client";
 
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { GoogleOAuthProvider } from "@react-oauth/google";
 import { ThemeProvider } from "./context/ThemeContext.jsx";
 
 const queryClient = new QueryClient({
@@ -21,14 +22,30 @@ const queryClient = new QueryClient({
   },
 });
 
+const googleClientId = String(
+  import.meta.env.VITE_GOOGLE_CLIENT_ID || "",
+).trim();
+const isGoogleConfigured =
+  Boolean(googleClientId) && !googleClientId.includes("PASTE_");
+
+const appTree = (
+  <ThemeProvider>
+    <QueryClientProvider client={queryClient}>
+      <App />
+    </QueryClientProvider>
+  </ThemeProvider>
+);
+
 ReactDOM.createRoot(
   document.getElementById("root"),
 ).render(
   <React.StrictMode>
-    <ThemeProvider>
-      <QueryClientProvider client={queryClient}>
-        <App />
-      </QueryClientProvider>
-    </ThemeProvider>
+    {isGoogleConfigured ? (
+      <GoogleOAuthProvider clientId={googleClientId}>
+        {appTree}
+      </GoogleOAuthProvider>
+    ) : (
+      appTree
+    )}
   </React.StrictMode>,
 );

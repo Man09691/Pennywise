@@ -46,3 +46,34 @@ export async function registerUser(name, email, password) {
         return data;
     });
 }
+
+export async function googleLoginUser(credential) {
+    return trackSlowRequest(async () => {
+        const response = await fetch(`${API_URL}/auth/google`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+                credential,
+            }),
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+            throw new Error(
+                data.message || "Google login failed. Please try again."
+            );
+        }
+
+        if (data.token) {
+            localStorage.setItem("token", data.token);
+        }
+        if (data.user) {
+            localStorage.setItem("user", JSON.stringify(data.user));
+        }
+
+        return data;
+    });
+}
